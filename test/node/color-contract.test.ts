@@ -16,6 +16,10 @@ it('retains all choices and honors off even on a dark OS', () => {
   expect(modes).toEqual(['system', 'on', 'off', 'force']);
   expect(shouldApply(true, 'off', true, false, false)).toBe(false);
 });
+it('uses the neutral fallback once requested lightness reaches the gamut ceiling', () => {
+  const settings = readSettings({ brightness: 120, contrast: 112, warmth: 100 });
+  expect(recolor([0, 0, 0], 'text', [20, 20, 20], settings)).toEqual([255, 255, 255]);
+});
 const tuning = readSettings({
   brightness: 115,
   contrast: 85,
