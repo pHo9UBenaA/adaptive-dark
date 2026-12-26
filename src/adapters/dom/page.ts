@@ -51,12 +51,16 @@ export function createPage(doc: Document): Page {
   const painted = new Map<Element, RGB>();
   const tokens = new Map<string, string>();
   let frame = 0;
-  let observer: MutationObserver | undefined;
+  const scopes = new Map<Document | ShadowRoot, () => void>();
+  function release(scope: Document | ShadowRoot) {
+    scopes.get(scope)?.();
+    scopes.delete(scope);
+    scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((item) => item !== sheet);
+  }
   function restore() {
-    observer?.disconnect();
+    for (const scope of scopes.keys()) release(scope);
     cancelAnimationFrame(frame);
     frame = 0;
-    doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((item) => item !== sheet);
     for (const node of painted.keys()) node.removeAttribute(attribute);
     painted.clear();
     tokens.clear();
@@ -73,7 +77,8 @@ export function createPage(doc: Document): Page {
       const changes = [];
       for (const element of elements) {
         if (element.closest(media)) continue;
-        const parent = element.parentElement;
+        const container = element.parentNode;
+        const parent = container instanceof ShadowRoot ? container.host : element.parentElement;
         if (parent && !painted.has(parent)) continue;
         const style = getComputedStyle(element);
         if (style.backgroundImage !== 'none') continue;
@@ -81,6 +86,11 @@ export function createPage(doc: Document): Page {
         const { background, rule } = describe(element, style, inherited, tuning, read, accent);
         painted.set(element, background);
         changes.push({ element, rule });
+        const shadow = element.shadowRoot;
+        if (shadow) {
+          watch(shadow);
+          for (const child of shadow.querySelectorAll('*')) elements.push(child);
+        }
       }
       for (const { element, rule } of changes) {
         let token = tokens.get(rule);
@@ -94,6 +104,11 @@ export function createPage(doc: Document): Page {
     }
     function clear(root: Element) {
       for (const node of [root, ...root.querySelectorAll(`[${attribute}]`)]) {
+        const shadow = node.shadowRoot;
+        if (shadow && scopes.has(shadow)) {
+          release(shadow);
+          for (const child of shadow.children) clear(child);
+        }
         node.removeAttribute(attribute);
         painted.delete(node);
       }
@@ -114,7 +129,20 @@ export function createPage(doc: Document): Page {
         throw error;
       }
     }
-    observer = new MutationObserver((records) => {
+    function schedule() {
+      if (!frame && pending.size) frame = requestAnimationFrame(flush);
+    }
+    function interaction(event: Event) {
+      if (!(event.target instanceof Element)) return;
+      const control = event.target.closest(
+        'a,button,input,textarea,select,summary,[role=button],[tabindex]'
+      );
+      if (control) {
+        pending.add(control);
+        schedule();
+      }
+    }
+    function mutations(records: MutationRecord[]) {
       for (const record of records) {
         if (record.target instanceof HTMLStyleElement) pending.add(doc.documentElement);
         else if (record.type === 'attributes' && record.target instanceof Element)
@@ -124,17 +152,44 @@ export function createPage(doc: Document): Page {
             pending.add(node.matches('style,link') ? doc.documentElement : node);
         }
       }
-      if (!frame && pending.size) frame = requestAnimationFrame(flush);
-    });
+      schedule();
+    }
+    function watch(scope: Document | ShadowRoot) {
+      const observer = new MutationObserver(mutations);
+      const controller = new AbortController();
+      scopes.set(scope, () => {
+        observer.disconnect();
+        controller.abort();
+      });
+      for (const type of [
+        'focusin',
+        'focusout',
+        'pointerover',
+        'pointerout',
+        'pointerdown',
+        'pointerup',
+        'change',
+      ])
+        scope.addEventListener(type, interaction, { signal: controller.signal, capture: true });
+      scope.adoptedStyleSheets.push(sheet);
+      observer.observe(scope, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: [
+          'class',
+          'style',
+          'data-theme',
+          'hidden',
+          'disabled',
+          'aria-selected',
+          'aria-pressed',
+        ],
+      });
+    }
+    watch(doc);
     pending.add(doc.documentElement);
     flush();
-    doc.adoptedStyleSheets.push(sheet);
-    observer.observe(doc, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class', 'style', 'data-theme', 'hidden'],
-    });
   }
   return {
     restore,
