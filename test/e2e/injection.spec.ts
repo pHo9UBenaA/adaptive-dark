@@ -30,8 +30,17 @@ test('registered script reacts to the OS and restores the site without overwriti
     await page.goto('https://ungranted.test/');
     const article = page.locator('article');
     await expect(article).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    const original = await article.screenshot();
+    const bounds = await article.boundingBox();
     await page.goto('https://granted.test/');
     await expect(article).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    expect(await article.boundingBox()).toEqual(bounds);
+    expect((await article.screenshot()).equals(original)).toBe(false);
+    await page.emulateMedia({ media: 'print' });
+    await expect(article).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    expect((await article.screenshot()).equals(original)).toBe(true);
+    await page.emulateMedia({ media: 'screen', colorScheme: 'dark' });
+    await expect(article).toHaveCSS('background-color', 'rgb(29, 29, 29)');
     if (process.env.STRESS === 'true') {
       await page.evaluate(() => {
         const fragment = document.createDocumentFragment();
@@ -55,10 +64,12 @@ test('registered script reacts to the OS and restores the site without overwriti
     await expect(article).toHaveCSS('background-color', 'rgb(255, 165, 0)');
     if (process.env.STRESS === 'true')
       await expect(page.locator('div').last()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    const edited = await article.screenshot();
     await worker.evaluate(() => chrome.storage.local.set({ appearance: { mode: 'on' } }));
     await expect(article).not.toHaveCSS('background-color', 'rgb(255, 165, 0)');
     await worker.evaluate(() => chrome.storage.local.set({ appearance: { mode: 'off' } }));
     await expect(article).toHaveCSS('background-color', 'rgb(255, 165, 0)');
+    expect((await article.screenshot()).equals(edited)).toBe(true);
   } finally {
     await context.close();
   }
