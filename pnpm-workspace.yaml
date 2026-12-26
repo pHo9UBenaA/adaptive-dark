@@ -28,7 +28,7 @@ catalog:
 catalogMode: strict
 cleanupUnusedCatalogs: true
 engineStrict: true
-frozenLockfile: true
+# CI and staged snapshots pass --frozen-lockfile explicitly. Dependabot must regenerate catalogs.
 minimumReleaseAge: 10080
 optional: true
 # The published declarations import compiler APIs removed in TypeScript 7.
