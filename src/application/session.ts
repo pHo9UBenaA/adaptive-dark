@@ -16,10 +16,16 @@ export function createSession(page: Page) {
         throw error;
       }
       if (request !== generation) return;
-      page.restore();
       const { granted, settings } = snapshot;
-      if (shouldApply(granted, settings.mode, systemDark, granted && page.dark(), forcedColors))
-        page.apply(settings);
+      function refresh() {
+        page.restore();
+        if (!shouldApply(granted, settings.mode, systemDark, false, forcedColors)) return;
+        const nativeDark = page.dark();
+        if (shouldApply(granted, settings.mode, systemDark, nativeDark, forcedColors))
+          page.apply(settings);
+        if (settings.mode !== 'force') page.watchTheme(refresh);
+      }
+      refresh();
     },
   };
 }

@@ -57,6 +57,10 @@ it('responds to settings, access loss and restored tabs', async () => {
   sendMessage.mockResolvedValue(true);
   change({ appearance: {} }, 'local');
   await vi.waitFor(() => expect(background()).not.toBe(before));
+  document.body.style.backgroundColor = 'black';
+  await vi.waitFor(() => expect(background()).toBe(before));
+  document.body.style.removeProperty('background-color');
+  await vi.waitFor(() => expect(background()).not.toBe(before));
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   get.mockRejectedValueOnce(new Error('unavailable'));
   window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));

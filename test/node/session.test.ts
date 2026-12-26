@@ -19,7 +19,7 @@ it('confines permissions to HTTP hosts and clamps stored values', () => {
   ).toEqual({ ...defaults, mode: 'system', brightness: 75, contrast: 101 });
 });
 it('discards stale permissions and restores on storage failure', async () => {
-  const page = { dark: vi.fn(() => false), restore: vi.fn(), apply: vi.fn() };
+  const page = { dark: vi.fn(() => false), restore: vi.fn(), apply: vi.fn(), watchTheme: vi.fn() };
   const session = createSession(page);
   const stale = Promise.withResolvers<{
     granted: boolean;
@@ -31,6 +31,8 @@ it('discards stale permissions and restores on storage failure', async () => {
   stale.resolve(enabled);
   await first;
   expect(page.apply).not.toHaveBeenCalled();
+  expect(page.watchTheme).not.toHaveBeenCalled();
+  expect(page.dark).not.toHaveBeenCalled();
   await session.update(() => Promise.resolve(enabled), false, false);
   expect(page.apply).toHaveBeenCalledOnce();
   await expect(
@@ -43,5 +45,14 @@ it('discards stale permissions and restores on storage failure', async () => {
   failed.reject(new Error('stale'));
   await expect(pending).rejects.toThrow('stale');
   expect(page.restore).toHaveBeenCalledTimes(4);
+  expect(page.watchTheme).toHaveBeenCalledTimes(2);
+  page.dark.mockReturnValue(true);
+  await session.update(
+    () => Promise.resolve({ granted: true, settings: readSettings({ mode: 'force' }) }),
+    false,
+    false
+  );
+  expect(page.apply).toHaveBeenCalledTimes(3);
+  expect(page.watchTheme).toHaveBeenCalledTimes(2);
   expect(readSettings(null)).toEqual({ ...defaults, mode: 'system' });
 });

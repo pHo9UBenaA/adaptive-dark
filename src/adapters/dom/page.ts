@@ -51,6 +51,21 @@ export function createPage(doc: Document): Page {
   const painted = new Map<Element, RGB>();
   const tokens = new Map<string, string>();
   let frame = 0;
+  let theme: MutationObserver | undefined;
+  let refreshFrame = 0;
+  function watchTheme(refresh: () => void) {
+    theme = new MutationObserver(() => {
+      cancelAnimationFrame(refreshFrame);
+      refreshFrame = requestAnimationFrame(refresh);
+    });
+    const options = {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'data-theme', 'data-color-mode'],
+    };
+    theme.observe(doc.documentElement, { ...options, childList: true });
+    theme.observe(doc.body, options);
+    theme.observe(doc.head, { childList: true, subtree: true, characterData: true });
+  }
   const scopes = new Map<Document | ShadowRoot, () => void>();
   function release(scope: Document | ShadowRoot) {
     scopes.get(scope)?.();
@@ -58,6 +73,8 @@ export function createPage(doc: Document): Page {
     scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((item) => item !== sheet);
   }
   function restore() {
+    theme?.disconnect();
+    cancelAnimationFrame(refreshFrame);
     for (const scope of scopes.keys()) release(scope);
     cancelAnimationFrame(frame);
     frame = 0;
@@ -194,6 +211,7 @@ export function createPage(doc: Document): Page {
   return {
     restore,
     apply,
+    watchTheme,
     dark() {
       const read = colorReader();
       const root = getComputedStyle(doc.documentElement);
