@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
 
@@ -46,7 +47,7 @@ jobs:
       - run: pnpm run setup:betterleaks
       - run: pnpm run check:secrets
       - name: Scan pushed commits for secrets
-        if: github.event.before != '0000000000000000000000000000000000000000'
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         env:
           BASE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
@@ -62,9 +63,6 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
-    container:
-      options: --user pwuser
-      image: mcr.microsoft.com/playwright:v1.65.0-resolute@sha256:916c9fb63a8340822589dd5c821dae82e8012106bb8515a72f278d97f277446a
     strategy:
       fail-fast: false
       matrix:
@@ -86,6 +84,17 @@ jobs:
         with:
           run_install: false
       - run: pnpm install --frozen-lockfile
+      - name: Ensure packaging tools are available
+        if: matrix.suite == 'e2e'
+        run: |
+          if ! command -v zip || ! command -v unzip; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends zip unzip
+          fi
+      - run: pnpm exec playwright install --with-deps --no-shell chromium
+        if: matrix.suite == 'e2e'
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+        if: matrix.suite == 'tests'
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/grammars/tree-sitter-quint.wasm
