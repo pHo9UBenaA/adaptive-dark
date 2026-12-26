@@ -20,7 +20,7 @@ catalog:
   preact: 11.3.0
   oxlint-plugin-react-doctor: 0.9.23
   '@types/node': 24.19.5
-  oxlint-tsgolint: 7.0.2009
+  oxlint-tsgolint: 7.1.2000
   # Mutator 0.5.5 uses typescript/unstable/sync, renamed in TypeScript 7.1.
   typescript: 7.0.2
   '@types/chrome': 0.3.3
