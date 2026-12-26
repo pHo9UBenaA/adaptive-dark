@@ -27,7 +27,7 @@
     "verify": "pnpm run ci && pnpm run check:actions && pnpm run check:secrets && pnpm run test:hook && pnpm run check:dependencies && pnpm run test:extended && pnpm run bench && pnpm run test:e2e && pnpm run test:mutation",
     "test:hook": "node --test test/integration/pre-commit.mts",
     "test:vitest": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "pnpm run build && playwright test",
     "test:mutation": "mutator"
   },
   "dependencies": {

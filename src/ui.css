@@ -1,0 +1,104 @@
+:root {
+  color-scheme: dark;
+  font:
+    100%/1.5 system-ui,
+    sans-serif;
+  background: #101423;
+  color: #f6f7fe;
+  accent-color: #a6c4ff;
+}
+body {
+  margin: 0;
+  font: inherit;
+}
+.popup {
+  inline-size: 23rem;
+  font-size: 0.875rem;
+}
+main,
+section,
+fieldset,
+label,
+.actions,
+h1 {
+  display: grid;
+  gap: 0.8rem;
+  min-inline-size: 0;
+}
+main {
+  max-inline-size: 32rem;
+  margin-inline: auto;
+  padding: clamp(0.875rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+}
+section,
+fieldset {
+  background: #1b2034;
+  border: thin solid #363e58;
+  border-radius: 1rem;
+  padding: 1rem;
+  margin: 0;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1,
+.check {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+h1 {
+  font-size: 1.35em;
+}
+img {
+  inline-size: 1.65em;
+  block-size: auto;
+}
+h2 {
+  font-size: 1.1em;
+}
+p {
+  color: #c8cee3;
+}
+label {
+  gap: 0.35rem;
+}
+label:has([type='range']) {
+  grid-template-columns: minmax(9em, 1fr) minmax(0, 1fr);
+  align-items: center;
+}
+input {
+  margin: 0;
+  min-inline-size: 0;
+}
+button,
+select {
+  min-inline-size: 0;
+  border-radius: 0.55rem;
+  padding: 0.5em 0.75em;
+  font: inherit;
+  border: thin solid #7884a6;
+  background: #252d48;
+  color: inherit;
+  cursor: pointer;
+}
+button:hover {
+  border-color: #d5dffb;
+}
+.actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+}
+.save {
+  background: #afcaff;
+  color: #101730;
+  font-weight: 650;
+}
+:focus-visible {
+  outline: 0.15rem solid #ffe499;
+  outline-offset: 0.18rem;
+}
+[role='status']:empty {
+  display: none;
+}

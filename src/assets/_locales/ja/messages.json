@@ -1,0 +1,34 @@
+{
+  "description": {
+    "message": "明るいページをダークモードに切り替えます。配色の調整はすべてこの端末で行います。"
+  },
+  "access": { "message": "サイトへのアクセス" },
+  "intro": {
+    "message": "すべてのサイトで許可するか、個別に許可したいサイトで拡張機能を開いてください。配色の調整はこの端末で行います。"
+  },
+  "all": { "message": "すべてのサイトで許可" },
+  "site": { "message": "このサイトで許可" },
+  "remove": { "message": "許可を取り消す" },
+  "allowed": { "message": "許可しました。開いているページを再読み込みしてください。" },
+  "denied": { "message": "アクセスが許可されていません" },
+  "unsupported": { "message": "サイトごとの設定は、通常のウェブページで開いてください。" },
+  "settings": { "message": "全体設定" },
+  "mode": { "message": "ダークモード" },
+  "system": { "message": "システム設定に合わせる" },
+  "on": { "message": "明るいページでオン" },
+  "off": { "message": "オフ" },
+  "force": { "message": "暗いページでも強制的にオン" },
+  "brightness": { "message": "明るさ" },
+  "contrast": { "message": "コントラスト" },
+  "saturation": { "message": "彩度" },
+  "warmth": { "message": "暖かみ" },
+  "oled": { "message": "ページの背景を真っ黒にする" },
+  "save": { "message": "保存" },
+  "saved": { "message": "保存しました" },
+  "reset": { "message": "初期設定に戻す" },
+  "inherit": { "message": "全体設定に戻す" },
+  "failed": { "message": "設定を更新できませんでした。もう一度お試しください。" },
+  "broad": {
+    "message": "すべてのサイトで許可されています。このサイトだけ無効にするには「オフ」を選んでください。"
+  }
+}
