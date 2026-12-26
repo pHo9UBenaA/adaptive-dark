@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { extractPackage, launch } from './extension';
+import { extractPackage, startExtension } from './extension';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import manifest from '../../src/assets/manifest.json' with { type: 'json' };
@@ -11,11 +11,8 @@ test('registered script reacts to the OS and restores the site without overwriti
     join(dir, 'manifest.json'),
     JSON.stringify({ ...manifest, host_permissions: ['https://granted.test/*'] })
   );
-  const context = await launch(dir);
+  const { context, worker } = await startExtension(dir);
   try {
-    const worker =
-      context.serviceWorkers()[0] ??
-      (await context.waitForEvent('serviceworker', { timeout: 5000 }));
     await expect
       .poll(() => worker.evaluate(() => chrome.scripting.getRegisteredContentScripts()))
       .toHaveLength(1);

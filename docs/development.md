@@ -20,7 +20,7 @@ Load `dist/` in Chrome. After rebuilding, reload the extension in `chrome://exte
 
 Run `pnpm run verify` before a release. Install actionlint, ghalint and zizmor at the versions in `.github/workflows/ci.yml`. Dependency audits and initial tool downloads need network access. The formal check downloads a checksum-pinned Quint executable on supported Linux and macOS hosts. `QUINT_SEED=42 pnpm run test:formal` replays one seed.
 
-For browser changes, run `pnpm run test:e2e` to build and test the ZIP. `STRESS=true pnpm run test:e2e` adds a 10,000-row update. The injection fixture adds a required host grant only to its temporary extracted copy. It does not interact with Chrome's native permission dialog.
+For browser changes, run `pnpm run test:e2e` to build and test the ZIP. `pnpm run test:stress` adds a 10,000-row update. All runs, including the pinned Chrome versions, are headless by default. For interactive debugging, run `HEADED=1 pnpm run test:e2e`. The injection fixture adds a required host grant only to its temporary extracted copy. It does not interact with Chrome's native permission dialog.
 
 ## Boundaries
 

@@ -31,6 +31,7 @@ if [[ $actual != "$expected" ]]; then
   exit 1
 fi
 unzip -q "$archive" -d "$work"
+export CHROME_MAJOR="${version%%.*}"
 export CHROME_EXECUTABLE_PATH
 CHROME_EXECUTABLE_PATH=$(node -p 'require("node:path").resolve(process.argv[1])' "$work/chrome-$platform/$binary")
 pnpm exec playwright test

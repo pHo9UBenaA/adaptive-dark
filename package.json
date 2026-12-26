@@ -30,6 +30,7 @@
     "test:vitest": "vitest run",
     "zip": "bash scripts/package.sh",
     "test:e2e": "pnpm run zip && playwright test",
+    "test:stress": "bash -c \"STRESS=true pnpm run test:e2e\"",
     "test:mutation": "mutator"
   },
   "dependencies": {

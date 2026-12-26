@@ -49,8 +49,6 @@ jobs:
         run: |
           if [[ $BROWSER == playwright ]]; then
             pnpm exec playwright test
-          elif [[ $RUNNER_OS == Linux ]]; then
-            xvfb-run -a bash scripts/chrome-compat.sh "$BROWSER"
           else
             bash scripts/chrome-compat.sh "$BROWSER"
           fi
