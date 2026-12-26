@@ -114,6 +114,43 @@ export default defineConfig({
   },
   overrides: [
     {
+      files: ['src/{domain,application,ports}/**/*.{ts,tsx}'],
+      rules: {
+        'no-restricted-globals': [
+          'error',
+          'window',
+          'document',
+          'chrome',
+          'localStorage',
+          'fetch',
+          'globalThis',
+          'navigator',
+          'location',
+          'sessionStorage',
+        ],
+        'no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              '**/adapters/**',
+              '**/background',
+              '**/content',
+              '**/ui',
+              'preact',
+              'preact/*',
+              'node:*',
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ['src/domain/**/*.{ts,tsx}'],
+      rules: {
+        'no-restricted-imports': ['error', { patterns: ['../**', 'preact', 'preact/*', 'node:*'] }],
+      },
+    },
+    {
       files: ['**/*.{ts,tsx,mts,cts}'],
       rules: {
         'typescript/no-unsafe-assignment': 'error',

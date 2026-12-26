@@ -8,7 +8,7 @@ import test, { type TestContext } from 'node:test';
 const root = resolve(import.meta.dirname, '../..');
 
 function stagedCommitFixture(t: TestContext) {
-  const cwd = mkdtempSync(join(tmpdir(), 'code-typing-commit-'));
+  const cwd = mkdtempSync(join(tmpdir(), 'adaptive-dark-commit-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   for (const path of [
     '.githooks',
@@ -34,9 +34,20 @@ function stagedCommitFixture(t: TestContext) {
   const git = (...args: string[]) => execFileSync('git', args, options);
   const commit = () =>
     new Promise<{ status: number | string | null | undefined; output: string }>((resolve) => {
-      execFile('git', ['commit', '-m', 'Check staged files'], options, (error, stdout, stderr) => {
-        resolve({ status: error ? error.code : 0, output: stdout + stderr });
-      });
+      execFile(
+        'git',
+        [
+          'commit',
+          '-m',
+          'test: check staged files',
+          '--trailer',
+          'Human-Contribution: Defined fixture behavior.',
+        ],
+        options,
+        (error, stdout, stderr) => {
+          resolve({ status: error ? error.code : 0, output: stdout + stderr });
+        }
+      );
     });
   git('init', '-q');
   git('config', 'core.hooksPath', '.githooks');
