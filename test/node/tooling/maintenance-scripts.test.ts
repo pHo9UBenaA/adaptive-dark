@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, expect, it } from 'vitest';
 
 const projectRoot = resolve(import.meta.dirname, '../../..');
@@ -69,11 +69,11 @@ afterEach(() => {
 	}
 });
 
-it.each(['dir', 'filesystem'] as const)('passes only intact tracked filenames to %s', (command) => {
+it.each(['dir', 'filesystem'] as const)('preserves tracked paths for %s', async (command) => {
 	const suffix = fc.array(fc.constantFrom('a', ' ', '\n', '\t', '-', 'é', '\\'), {
 		maxLength: 8,
 	});
-	fc.assert(
+	await fc.assert(
 		fc.property(fc.array(suffix, { minLength: 5, maxLength: 20 }), (suffixes) => {
 			const { cwd, env, trace, stub } = fixture();
 			stub('betterleaks', scanner(command));

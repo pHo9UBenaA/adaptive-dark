@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 
 import { contrast, defaults, recolor, type RGB } from '../../src/domain/palette';
@@ -8,8 +8,8 @@ const black: RGB = [0, 0, 0];
 
 const channel = fc.integer({ min: 0, max: 255 });
 
-it('keeps text legible on dark surfaces for arbitrary sRGB input', () => {
-	fc.assert(
+it('keeps text legible on dark surfaces for arbitrary sRGB input', async () => {
+	await fc.assert(
 		fc.property(
 			fc.tuple(channel, channel, channel),
 			fc.tuple(channel, channel, channel),
