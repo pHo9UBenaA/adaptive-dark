@@ -10,6 +10,8 @@ await test('ships only packaged MV3 assets with optional HTTP hosts', () => {
     .map((path) => path.replaceAll('\\', '/'));
   const assets = [
     'manifest.json',
+    'LICENSE',
+    'PREACT-LICENSE',
     'background.js',
     'content.js',
     'options.html',
