@@ -3,6 +3,15 @@ import { createPage } from '../../src/adapters/dom/page';
 import { colorReader } from '../../src/adapters/dom/colors';
 import { defaults, contrast } from '../../src/domain/palette';
 
+it('decodes ordinary CSS colors without a canvas and reuses wide-gamut samples', () => {
+  const read = colorReader();
+  const first = read('rgb(12, 24, 36)');
+  expect(first).toEqual({ color: [12, 24, 36], alpha: 1 });
+  expect(read('rgb(12, 24, 36)')).toBe(first);
+  expect(read('prefix rgb(12, 24, 36)')).toBeUndefined();
+  expect(read('rgb(12, 24, 36) invalid')).toBeUndefined();
+  expect(read('oklch(50% .2 25)')).toBe(read('oklch(50% .2 25)'));
+});
 it('maps CSS colors to sRGB and rejects fully transparent or invalid tokens', () => {
   const read = colorReader();
   expect(read('rgba(1, 2, 3, 0.2)')).toEqual({ color: [1, 2, 3], alpha: 0.2 });
