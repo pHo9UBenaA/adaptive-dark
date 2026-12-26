@@ -1,6 +1,6 @@
 {
-  "runner": "vitest",
-  "include": ["scripts/check-dependencies/osv.mts", "src/**/*.{ts,tsx,js,jsx,mts,mjs}"],
-  "thresholds": { "break": 90, "low": 90, "high": 95 },
-  "critical": ["src/domain/access.ts", "src/domain/palette.ts"]
+	"runner": "vitest",
+	"include": ["scripts/check-dependencies/osv.mts", "src/**/*.{ts,tsx,js,jsx,mts,mjs}"],
+	"thresholds": { "break": 90, "low": 90, "high": 95 },
+	"critical": ["src/domain/access.ts", "src/domain/palette.ts"]
 }

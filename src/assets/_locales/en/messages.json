@@ -1,36 +1,36 @@
 {
-  "description": {
-    "message": "Adapt light pages to your dark theme with local, adjustable colors."
-  },
-  "access": { "message": "Website access" },
-  "intro": {
-    "message": "Allow all websites or choose sites individually. Adaptive Dark processes colors on this device."
-  },
-  "individual": { "message": "How to allow individual sites" },
-  "steps": {
-    "message": "Leave access off here. On a website, open Adaptive Dark from the Extensions menu, choose Allow this site, then reload the page."
-  },
-  "all": { "message": "Allow all websites" },
-  "site": { "message": "Allow this site" },
-  "remove": { "message": "Remove access" },
-  "allowed": { "message": "Access granted. Reload open pages to start." },
-  "denied": { "message": "Access not granted" },
-  "unsupported": { "message": "Open a regular web page to choose site settings." },
-  "settings": { "message": "Global settings" },
-  "mode": { "message": "Dark mode" },
-  "system": { "message": "Follow system" },
-  "on": { "message": "On for light pages" },
-  "off": { "message": "Off" },
-  "force": { "message": "Force on, even on dark pages" },
-  "brightness": { "message": "Brightness" },
-  "contrast": { "message": "Contrast" },
-  "saturation": { "message": "Saturation" },
-  "warmth": { "message": "Warmth" },
-  "oled": { "message": "Pure black page background" },
-  "save": { "message": "Save" },
-  "saved": { "message": "Saved" },
-  "reset": { "message": "Reset to defaults" },
-  "inherit": { "message": "Use global settings" },
-  "failed": { "message": "Could not update preferences. Try again." },
-  "broad": { "message": "All websites are allowed. Choose Off here to disable this site." }
+	"description": {
+		"message": "Adapt light pages to your dark theme with local, adjustable colors."
+	},
+	"access": { "message": "Website access" },
+	"intro": {
+		"message": "Allow all websites or choose sites individually. Adaptive Dark processes colors on this device."
+	},
+	"individual": { "message": "How to allow individual sites" },
+	"steps": {
+		"message": "Leave access off here. On a website, open Adaptive Dark from the Extensions menu, choose Allow this site, then reload the page."
+	},
+	"all": { "message": "Allow all websites" },
+	"site": { "message": "Allow this site" },
+	"remove": { "message": "Remove access" },
+	"allowed": { "message": "Access granted. Reload open pages to start." },
+	"denied": { "message": "Access not granted" },
+	"unsupported": { "message": "Open a regular web page to choose site settings." },
+	"settings": { "message": "Global settings" },
+	"mode": { "message": "Dark mode" },
+	"system": { "message": "Follow system" },
+	"on": { "message": "On for light pages" },
+	"off": { "message": "Off" },
+	"force": { "message": "Force on, even on dark pages" },
+	"brightness": { "message": "Brightness" },
+	"contrast": { "message": "Contrast" },
+	"saturation": { "message": "Saturation" },
+	"warmth": { "message": "Warmth" },
+	"oled": { "message": "Pure black page background" },
+	"save": { "message": "Save" },
+	"saved": { "message": "Saved" },
+	"reset": { "message": "Reset to defaults" },
+	"inherit": { "message": "Use global settings" },
+	"failed": { "message": "Could not update preferences. Try again." },
+	"broad": { "message": "All websites are allowed. Choose Off here to disable this site." }
 }

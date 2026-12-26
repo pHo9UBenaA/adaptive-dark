@@ -1,7 +1,21 @@
 {
-  "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "printWidth": 100,
-  "singleQuote": true,
-  "trailingComma": "es5",
-  "ignorePatterns": ["AGENTS.md", ".agents/", ".claude/"]
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+	"printWidth": 100,
+	"useTabs": true,
+	"tabWidth": 4,
+	"arrowParens": "always",
+	"singleQuote": true,
+	"jsxSingleQuote": true,
+	"semi": true,
+	"trailingComma": "es5",
+	"bracketSpacing": true,
+	"bracketSameLine": false,
+	"objectWrap": "preserve",
+	"endOfLine": "lf",
+	"insertFinalNewline": true,
+	"sortImports": { "sortSideEffects": false },
+	"overrides": [
+		{ "files": ["*.yml", "*.yaml", "*.md"], "options": { "useTabs": false, "tabWidth": 2 } }
+	],
+	"ignorePatterns": ["AGENTS.md", ".agents/", ".claude/"]
 }
