@@ -23,7 +23,7 @@ catalog:
   oxlint-tsgolint: 7.0.2009
   # Mutator 0.5.5 uses typescript/unstable/sync, renamed in TypeScript 7.1.
   typescript: 7.0.2
-  '@types/chrome': 0.3.3
+  '@types/chrome': 0.3.10
 
 catalogMode: strict
 cleanupUnusedCatalogs: true
