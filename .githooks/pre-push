@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+while read -r local_ref commit remote_ref _; do
+  [[ $commit =~ ^0+$ ]] && continue
+  for ref in "$local_ref" "$remote_ref"; do
+    [[ $ref =~ ^refs/(heads/(release/)?|tags/)v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || continue
+    version=${BASH_REMATCH[3]}
+    actual=$(git show "$commit:src/assets/manifest.json" | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).version')
+    if [[ $version != "$actual" ]]; then
+      echo "$ref does not match manifest version $actual at $commit" >&2
+      exit 1
+    fi
+  done
+done

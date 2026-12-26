@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+subject=$(head -n 1 "$1")
+if ! grep -Eq '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-zA-Z0-9._/-]+\))?!?: [^[:space:]]' <<< "$subject"; then
+  echo 'Use a Conventional Commit subject: type(scope): description' >&2
+  exit 1
+fi
+trailers=$(git interpret-trailers --parse "$1")
+if ! grep -Eq '^Human-Contribution: [^[:space:]]' <<< "$trailers"; then
+  echo 'Add a Human-Contribution trailer.' >&2
+  exit 1
+fi
+while IFS= read -r trailer; do
+  if [[ $trailer == AI-Contribution:* ]] && ! grep -Eq '^AI-Contribution: provider=[^;]+; model=[^;]+; snapshot=[^;]+; reasoning=[^;]+; date=([0-9]{4}-[0-9]{2}-[0-9]{2}|unknown); scope=.+$' <<< "$trailer"; then
+    echo 'Invalid AI-Contribution trailer. Include provider, model, snapshot, reasoning, date and scope.' >&2
+    exit 1
+  fi
+done <<< "$trailers"
