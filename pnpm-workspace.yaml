@@ -1,0 +1,41 @@
+packages:
+  - .
+
+allowBuilds:
+  esbuild: true
+
+blockExoticSubdeps: true
+
+catalog:
+  '@mizchi/mutator': 0.5.5
+  '@playwright/test': 1.65.0
+  '@vitest/coverage-v8': 5.1.2
+  '@vitest/browser-playwright': 5.1.2
+  fast-check: 4.11.0
+  playwright: 1.65.0
+  oxfmt: 0.81.0
+  oxlint: 1.96.0
+  vite: 8.4.0
+  vitest: 5.1.2
+  preact: 11.3.0
+  oxlint-plugin-react-doctor: 0.9.23
+  '@types/node': 24.19.5
+  oxlint-tsgolint: 7.0.2009
+  # Mutator 0.5.5 uses typescript/unstable/sync, renamed in TypeScript 7.1.
+  typescript: 7.0.2
+  '@types/chrome': 0.3.3
+
+catalogMode: strict
+cleanupUnusedCatalogs: true
+engineStrict: true
+frozenLockfile: true
+minimumReleaseAge: 10080
+optional: true
+patchedDependencies:
+  '@mizchi/mutator-vitest@0.5.5': patches/@mizchi__mutator-vitest@0.5.5.patch
+pmOnFail: error
+resolutionMode: time-based
+savePrefix: ''
+strictDepBuilds: true
+strictPeerDependencies: true
+trustPolicy: no-downgrade
