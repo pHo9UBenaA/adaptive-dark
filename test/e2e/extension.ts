@@ -8,7 +8,7 @@ export function extractPackage(info: TestInfo) {
 	return directory;
 }
 
-export async function launch(directory: string, profile = '') {
+async function launch(directory: string, profile: string) {
 	const executablePath = process.env.CHROME_EXECUTABLE_PATH;
 	const headless = process.env.HEADED !== '1';
 	// Chrome 126 still selects the extension-less legacy shell for bare --headless.
