@@ -1,12 +1,8 @@
-import { resolve } from 'node:path';
-import { test, expect, chromium } from '@playwright/test';
+import { extractPackage, launch } from './extension';
+import { test, expect } from '@playwright/test';
 
 test('first run leaves hosts ungranted and persists a local preference', async () => {
-  const directory = resolve('dist');
-  const context = await chromium.launchPersistentContext('', {
-    channel: 'chromium',
-    args: [`--disable-extensions-except=${directory}`, `--load-extension=${directory}`],
-  });
+  const context = await launch(extractPackage(test.info()));
   try {
     const worker =
       context.serviceWorkers()[0] ??
