@@ -31,6 +31,11 @@ engineStrict: true
 frozenLockfile: true
 minimumReleaseAge: 10080
 optional: true
+# The published declarations import compiler APIs removed in TypeScript 7.
+packageExtensions:
+  '@typescript-eslint/types@8.74.0':
+    dependencies:
+      typescript: 6.0.3
 patchedDependencies:
   '@mizchi/mutator-vitest@0.5.5': patches/@mizchi__mutator-vitest@0.5.5.patch
 pmOnFail: error

@@ -52,6 +52,7 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: pnpm run check:secrets history "$BASE_SHA" "$HEAD_SHA"
       - run: pnpm run ci
+      - run: pnpm run typecheck
       - run: pnpm run test:hook
       - run: pnpm run check:dependencies
 

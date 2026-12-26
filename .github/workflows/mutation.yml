@@ -37,8 +37,8 @@ jobs:
         id: mutation-cache
         with:
           path: .mutator/scopes/*.json
-          key: mutator-${{ runner.arch }}-${{ hashFiles('.github/workflows/mutation.yml', 'pnpm-lock.yaml', 'vite.config.mjs', 'mutator.config.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: mutator-${{ runner.arch }}-${{ hashFiles('.github/workflows/mutation.yml', 'pnpm-lock.yaml', 'vite.config.mjs', 'mutator.config.json') }}-
+          key: mutator-${{ runner.arch }}-${{ hashFiles('.github/workflows/mutation.yml', 'pnpm-lock.yaml', 'vite.config.mts', 'mutator.config.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mutator-${{ runner.arch }}-${{ hashFiles('.github/workflows/mutation.yml', 'pnpm-lock.yaml', 'vite.config.mts', 'mutator.config.json') }}-
       - run: pnpm run test:mutation
         id: mutation
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

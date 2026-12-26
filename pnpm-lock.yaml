@@ -213,6 +213,8 @@ catalogs:
       specifier: 5.1.2
       version: 5.1.2
 
+packageExtensionsChecksum: sha256-ZdysDjL6qknNpXmkV4WuCz7ekkeWQDQd5kgTj6P1Xzw=
+
 patchedDependencies:
   '@mizchi/mutator-vitest@0.5.5': c2054bbced1af061eac48c6eeb3fa2072d34a2822eb20fec18e40df049ee9c5a
 
@@ -2060,7 +2062,9 @@ snapshots:
     dependencies:
       undici-types: 7.24.6
 
-  '@typescript-eslint/types@8.74.0': {}
+  '@typescript-eslint/types@8.74.0':
+    dependencies:
+      typescript: 6.0.3
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
