@@ -32,11 +32,29 @@ test('registered script reacts to the OS and restores the site without overwriti
     await expect(article).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.goto('https://granted.test/');
     await expect(article).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    if (process.env.STRESS === 'true') {
+      await page.evaluate(() => {
+        const fragment = document.createDocumentFragment();
+        for (let index = 0; index < 10000; index++) {
+          const row = document.createElement('div');
+          row.style.backgroundColor = 'white';
+          row.textContent = String(index);
+          fragment.append(row);
+        }
+        document.body.append(fragment);
+      });
+      await expect(page.locator('div').last()).not.toHaveCSS(
+        'background-color',
+        'rgb(255, 255, 255)'
+      );
+    }
     await article.evaluate((el) => {
       el.style.backgroundColor = 'orange';
     });
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(article).toHaveCSS('background-color', 'rgb(255, 165, 0)');
+    if (process.env.STRESS === 'true')
+      await expect(page.locator('div').last()).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await worker.evaluate(() => chrome.storage.local.set({ appearance: { mode: 'on' } }));
     await expect(article).not.toHaveCSS('background-color', 'rgb(255, 165, 0)');
     await worker.evaluate(() => chrome.storage.local.set({ appearance: { mode: 'off' } }));

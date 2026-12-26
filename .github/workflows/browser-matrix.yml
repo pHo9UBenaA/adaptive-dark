@@ -1,0 +1,61 @@
+name: Browser matrix
+on:
+  workflow_dispatch:
+    inputs:
+      stress:
+        description: Exercise large dynamic pages
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: browser-matrix-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  browser:
+    name: ${{ matrix.os }} / ${{ matrix.browser }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+        browser: [minimum, upper, playwright]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version-file: package.json
+      - uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061 # v4.2.0
+        with:
+          run_install: false
+      - if: runner.os == 'Windows'
+        run: choco install zip unzip --no-progress -y
+      - run: pnpm install --frozen-lockfile
+      - if: runner.os == 'Linux'
+        run: pnpm exec playwright install-deps chromium
+      - if: matrix.browser == 'playwright'
+        run: pnpm exec playwright install chromium
+      - run: pnpm run zip
+      - name: Run packaged browser journeys
+        env:
+          BROWSER: ${{ matrix.browser }}
+          STRESS: ${{ inputs.stress }}
+        run: |
+          if [[ $BROWSER == playwright ]]; then
+            pnpm exec playwright test
+          elif [[ $RUNNER_OS == Linux ]]; then
+            xvfb-run -a bash scripts/chrome-compat.sh "$BROWSER"
+          else
+            bash scripts/chrome-compat.sh "$BROWSER"
+          fi
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-${{ matrix.os }}-${{ matrix.browser }}
+          path: test-results
