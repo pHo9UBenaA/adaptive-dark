@@ -15,6 +15,29 @@ body {
   inline-size: 23rem;
   font-size: 0.875rem;
 }
+header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.popup main,
+.popup section,
+.popup fieldset {
+  padding: 0.75rem;
+  gap: 0.65rem;
+}
+.popup h1 {
+  font-size: 1.15em;
+  gap: 0.4rem;
+}
+summary {
+  cursor: pointer;
+  color: #afcaff;
+}
+details p {
+  margin-block-start: 0.5rem;
+}
 main,
 section,
 fieldset,

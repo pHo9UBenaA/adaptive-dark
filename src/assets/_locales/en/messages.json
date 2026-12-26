@@ -4,7 +4,11 @@
   },
   "access": { "message": "Website access" },
   "intro": {
-    "message": "Choose all sites, or open the extension on a specific site to grant access there. Page colors are processed on this device."
+    "message": "Allow all websites or choose sites individually. Adaptive Dark processes colors on this device."
+  },
+  "individual": { "message": "How to allow individual sites" },
+  "steps": {
+    "message": "Leave access off here. On a website, open Adaptive Dark from the Extensions menu, choose Allow this site, then reload the page."
   },
   "all": { "message": "Allow all websites" },
   "site": { "message": "Allow this site" },

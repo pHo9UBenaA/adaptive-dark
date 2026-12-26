@@ -51,6 +51,8 @@ it('requests and removes global access independently of form edits', async () =>
   show();
   await status('');
   expect(query).not.toHaveBeenCalled();
+  expect(document.querySelector('summary')?.textContent).toBe('individual');
+  expect(document.querySelector('details')?.textContent).toContain('steps');
   expect(document.querySelector('h2')?.textContent).toBe('access');
   expect(document.querySelector('p')?.textContent).toBe('intro');
   expect(document.querySelector('fieldset')?.getAttribute('aria-label')).toBe('mode');
@@ -104,6 +106,7 @@ it('requests only the active host and removes site overrides', async () => {
   await status('');
   expect(query).toHaveBeenCalledWith({ active: true, currentWindow: true });
   expect(document.body.classList.contains('popup')).toBe(true);
+  expect(document.querySelector('header button')?.textContent).toBe('settings');
   expect(document.querySelector('h2')?.textContent).toBe('https://example.org');
   expect(document.querySelector('p')).toBeNull();
   click('site');

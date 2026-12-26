@@ -53,6 +53,12 @@ function Preferences({ storageKey, initial, allowed, everywhere }: Controls) {
             {text(granted ? 'remove' : global ? 'all' : 'site')}
           </button>
         )}
+        {global && !granted && (
+          <details>
+            <summary>{text('individual')}</summary>
+            <p>{text('steps')}</p>
+          </details>
+        )}
       </section>
       <fieldset aria-label={text('mode')} disabled={busy} onInput={() => setStatus('')}>
         <label>
@@ -119,19 +125,21 @@ async function mount() {
   const initial = key ? await loadSettings(key) : undefined;
   render(
     <main>
-      <h1>
-        <img alt="" width="48" height="48" src="icons/48.png" />
-        Adaptive Dark
-      </h1>
+      <header>
+        <h1>
+          <img alt="" width="48" height="48" src="icons/48.png" />
+          Adaptive Dark
+        </h1>
+        {popup && (
+          <button type="button" onClick={() => void chrome.runtime.openOptionsPage()}>
+            {text('settings')}
+          </button>
+        )}
+      </header>
       {key && initial ? (
         <Preferences storageKey={key} initial={initial} allowed={allowed} everywhere={everywhere} />
       ) : (
         <p>{text('unsupported')}</p>
-      )}
-      {popup && (
-        <button type="button" onClick={() => void chrome.runtime.openOptionsPage()}>
-          {text('settings')}
-        </button>
       )}
     </main>,
     document.body
