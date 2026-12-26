@@ -4,6 +4,70 @@ import { defaults } from '../../src/domain/palette';
 
 const page = createPage(document);
 
+it('isolates screen rules, deduplicates siblings and preserves foreign sheets', async () => {
+  const other = new CSSStyleSheet();
+  document.adoptedStyleSheets.push(other);
+  try {
+    const card = document.createElement('div');
+    card.style.cssText = 'background:white;border:1px solid silver';
+    const twin = card.cloneNode();
+    const span = document.createElement('span');
+    const video = document.createElement('video');
+    document.body.style.backgroundColor = 'white';
+    document.body.append(card, twin, span, video);
+    page.apply(defaults);
+    const first = document.adoptedStyleSheets.at(-1);
+    expect(first?.media.mediaText).toBe('screen');
+    expect(getComputedStyle(document.documentElement).colorScheme).toBe('dark');
+    expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+    expect(getComputedStyle(card).backgroundColor).toBe('rgb(29, 29, 29)');
+    expect(getComputedStyle(span).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(video.getAttributeNames()).toEqual([]);
+    expect(card.isEqualNode(twin)).toBe(true);
+    for (const side of ['top', 'left', 'right', 'bottom'])
+      expect(getComputedStyle(card).getPropertyValue(`border-${side}-color`)).not.toBe(
+        'rgb(192, 192, 192)'
+      );
+    const ruleCount = first?.cssRules.length;
+    page.apply(defaults);
+    expect(first?.cssRules.length).toBe(ruleCount);
+    expect(document.adoptedStyleSheets.filter((sheet) => sheet === first)).toHaveLength(1);
+    page.restore();
+    expect(document.adoptedStyleSheets).toContain(other);
+    expect(document.adoptedStyleSheets).not.toContain(first);
+    expect(first?.cssRules.length).toBe(0);
+    card.className = 'changed';
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(card.getAttributeNames().sort()).toEqual(['class', 'style']);
+  } finally {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== other);
+  }
+});
+
+it('resamples theme selectors, CSS text and newly added styles', async () => {
+  const box = document.createElement('div');
+  document.body.append(box);
+  page.apply(defaults);
+  const style = document.createElement('style');
+  style.textContent = 'body>div{background:white}';
+  document.body.append(style);
+  const color = () => getComputedStyle(box).backgroundColor;
+  await vi.waitFor(() => expect(color()).toBe('rgb(29, 29, 29)'));
+  style.textContent =
+    'body>div{background:blue} body>div.hot{background:red} body>div[data-theme]{background:green} body>div[hidden]{background:white}';
+  await vi.waitFor(() => expect(color()).not.toBe('rgb(29, 29, 29)'));
+  for (const [key, value] of [
+    ['class', 'hot'],
+    ['data-theme', 'mint'],
+    ['hidden', ''],
+  ] as const) {
+    const previous = color();
+    box.setAttribute(key, value);
+    await vi.waitFor(() => expect(color()).not.toBe(previous));
+  }
+  expect(color()).toBe('rgb(29, 29, 29)');
+});
+
 it('leaves native transparent colors and image descendants alone and releases detached trees', async () => {
   expect(page.dark()).toBe(false);
   const container = document.createElement('section');

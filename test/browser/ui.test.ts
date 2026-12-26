@@ -13,10 +13,12 @@ function fixture(url?: string, all = false) {
   const permissions = {
     contains: ({ origins: requested }: { origins: string[] }) =>
       requested.every((origin) => origins.has(origin)),
-    request: ({ origins: requested }: { origins: string[] }) => {
+    request: async ({ origins: requested }: { origins: string[] }) => {
+      await Promise.resolve();
       for (const origin of requested) origins.add(origin);
     },
-    remove: ({ origins: requested }: { origins: string[] }) => {
+    remove: async ({ origins: requested }: { origins: string[] }) => {
+      await Promise.resolve();
       for (const origin of requested) origins.delete(origin);
     },
   };
@@ -26,15 +28,16 @@ function fixture(url?: string, all = false) {
     remove: vi.fn(),
   };
   const openOptionsPage = vi.fn();
+  const query = vi.fn(() => [{ url }]);
   vi.stubGlobal('chrome', {
     permissions,
     storage: { local },
-    tabs: { query: () => [{ url }] },
+    tabs: { query },
     i18n: { getMessage: (key: string) => key, getUILanguage: () => 'en' },
     runtime: { openOptionsPage },
   });
   history.replaceState(null, '', url === undefined ? '/options.html' : '/popup.html');
-  return { origins, local, openOptionsPage };
+  return { origins, local, openOptionsPage, query };
 }
 function click(name: string) {
   const button = [...document.querySelectorAll('button')].find((item) => item.textContent === name);
@@ -44,9 +47,15 @@ function click(name: string) {
 const status = (expected: string) =>
   vi.waitFor(() => expect(document.querySelector('[role=status]')?.textContent).toBe(expected));
 it('requests and removes global access independently of form edits', async () => {
-  const { origins, local } = fixture();
+  const { origins, local, query } = fixture();
   show();
   await status('');
+  expect(query).not.toHaveBeenCalled();
+  expect(document.querySelector('h2')?.textContent).toBe('access');
+  expect(document.querySelector('p')?.textContent).toBe('intro');
+  expect(document.querySelector('fieldset')?.getAttribute('aria-label')).toBe('mode');
+  expect(document.querySelector('label')?.textContent).toMatch(/^mode/);
+  expect(document.querySelector('.check')?.textContent).toBe('oled');
   click('all');
   await status('allowed');
   expect(origins.size).toBe(2);
@@ -64,7 +73,12 @@ it('requests and removes global access independently of form edits', async () =>
   await status('');
   document.querySelector<HTMLInputElement>('input[type=checkbox]')?.click();
   await vi.waitFor(() => expect(document.querySelector('input:checked')).toBeTruthy());
+  const pending = Promise.withResolvers<void>();
+  local.set.mockReturnValueOnce(pending.promise);
   click('save');
+  await vi.waitFor(() => expect(document.querySelector('fieldset')?.disabled).toBe(true));
+  expect(document.querySelector('[role=status]')?.textContent).toBe('');
+  pending.resolve();
   await status('saved');
   expect(local.set).toHaveBeenCalledWith({
     appearance: {
@@ -81,11 +95,17 @@ it('requests and removes global access independently of form edits', async () =>
   await status('failed');
   click('reset');
   await status('saved');
+  expect(select.value).toBe('on');
+  expect(slider.value).toBe('100');
 });
 it('requests only the active host and removes site overrides', async () => {
-  const { origins, openOptionsPage, local } = fixture('https://example.org/articles');
+  const { origins, openOptionsPage, local, query } = fixture('https://example.org/articles');
   show();
   await status('');
+  expect(query).toHaveBeenCalledWith({ active: true, currentWindow: true });
+  expect(document.body.classList.contains('popup')).toBe(true);
+  expect(document.querySelector('h2')?.textContent).toBe('https://example.org');
+  expect(document.querySelector('p')).toBeNull();
   click('site');
   await status('allowed');
   expect([...origins]).toEqual(['https://example.org/*']);

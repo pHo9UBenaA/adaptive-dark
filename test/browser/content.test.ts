@@ -26,14 +26,31 @@ it('responds to settings, access loss and restored tabs', async () => {
       },
     },
   });
+  const media = new Map<string, MediaQueryList>();
+  const nativeMatchMedia = window.matchMedia.bind(window);
+  vi.stubGlobal('matchMedia', (query: string) => {
+    const result = nativeMatchMedia(query);
+    media.set(query, result);
+    return result;
+  });
   const background = () => getComputedStyle(document.documentElement).backgroundColor;
   const before = background();
   await import('../../src/content');
   await vi.waitFor(() => expect(background()).not.toBe(before));
+  expect(sendMessage).toHaveBeenCalledWith('access');
+  const key = `${location.protocol}//${location.hostname}/*`;
+  expect(get).toHaveBeenCalledWith(['appearance', key]);
   change({ other: {} }, 'local');
+  change({ appearance: {} }, 'sync');
   message('other');
   window.dispatchEvent(new PageTransitionEvent('pageshow'));
-  expect(get).toHaveBeenCalledOnce();
+  expect(sendMessage).toHaveBeenCalledOnce();
+  for (const query of ['(prefers-color-scheme: dark)', '(forced-colors: active)']) {
+    media.get(query)?.dispatchEvent(new Event('change'));
+  }
+  change({ [key]: {} }, 'local');
+  expect(sendMessage).toHaveBeenCalledTimes(4);
+  await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(4));
   sendMessage.mockResolvedValue(false);
   message('accessChanged');
   await vi.waitFor(() => expect(background()).toBe(before));

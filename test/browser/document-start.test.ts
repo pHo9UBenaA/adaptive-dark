@@ -20,4 +20,6 @@ it('waits for a body before reading settings at document_start', async () => {
   expect(document.body).toBe(body);
   document.dispatchEvent(new Event('DOMContentLoaded'));
   await vi.waitFor(() => expect(get).toHaveBeenCalledOnce());
+  document.dispatchEvent(new Event('DOMContentLoaded'));
+  expect(sendMessage).toHaveBeenCalledOnce();
 });
