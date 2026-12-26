@@ -2,7 +2,9 @@ import { it, expect, afterEach, vi } from 'vitest';
 
 import { createPage } from '../../src/adapters/dom/page';
 import { defaults } from '../../src/domain/palette';
+
 const page = createPage(document);
+
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 it('batches interaction feedback per frame and releases listeners and queued work', async () => {
@@ -35,11 +37,15 @@ it('batches interaction feedback per frame and releases listeners and queued wor
 	await nextFrame();
 	expect(button.getAttributeNames()).toEqual(['disabled']);
 });
+
 it('resamples selected and pressed buttons even without a focus change', async () => {
 	const button = document.createElement('button');
 	const style = document.createElement('style');
-	style.textContent =
-		'button{background:white} button[aria-selected]{background:blue} button[aria-pressed]{background:red}';
+	style.textContent = `
+		button { background: white }
+		button[aria-selected] { background: blue }
+		button[aria-pressed] { background: red }
+	`;
 	document.body.append(style, button);
 	page.apply(defaults);
 	for (const key of ['aria-selected', 'aria-pressed']) {
@@ -48,6 +54,7 @@ it('resamples selected and pressed buttons even without a focus change', async (
 		await vi.waitFor(() => expect(getComputedStyle(button).backgroundColor).not.toBe(before));
 	}
 });
+
 it('stops pending theme checks when access is removed', async () => {
 	const refresh = vi.fn();
 	const root = document.documentElement;
@@ -81,10 +88,12 @@ it('stops pending theme checks when access is removed', async () => {
 		for (const key of ['class', 'data-theme', 'data-color-mode']) root.removeAttribute(key);
 	}
 });
+
 afterEach(() => {
 	page.restore();
 	document.body.replaceChildren();
 });
+
 it('follows open shadow trees and removes only its own sheet on detach', async () => {
 	const host = document.createElement('div');
 	const shadow = host.attachShadow({ mode: 'open' });
@@ -113,10 +122,14 @@ it('follows open shadow trees and removes only its own sheet on detach', async (
 	page.restore();
 	expect(getComputedStyle(button).backgroundColor).toBe('rgb(255, 255, 255)');
 });
+
 it('tracks keyboard focus and disabled control colors', async () => {
 	const style = document.createElement('style');
-	style.textContent =
-		'button{background:white} button:focus{background:blue} button:disabled{background:red}';
+	style.textContent = `
+		button { background: white }
+		button:focus { background: blue }
+		button:disabled { background: red }
+	`;
 	const button = document.createElement('button');
 	document.body.append(style, button);
 	page.apply(defaults);

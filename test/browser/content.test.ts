@@ -1,4 +1,5 @@
 import { it, expect, vi } from 'vitest';
+
 it('responds to settings, access loss and restored tabs', async () => {
 	let change: (changes: Record<string, unknown>, area: string) => void = () => {
 		throw new Error('Missing listener');

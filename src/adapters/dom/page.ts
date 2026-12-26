@@ -5,6 +5,7 @@ import { colorReader, inferAccent, type ColorReader } from './colors';
 
 const white: RGB = [255, 255, 255];
 const black: RGB = [0, 0, 0];
+
 const media = 'img,video,canvas,svg,iframe,object,embed,picture,script,style,link,meta,head';
 
 function describe(
@@ -32,9 +33,11 @@ function describe(
 		set('background-color', surface, alpha);
 		background = blend(surface, inherited, alpha);
 	}
+
 	const foreground = read(style.color);
 	if (foreground)
 		set('color', recolor(foreground.color, 'text', background, tuning), foreground.alpha);
+
 	for (const side of ['top', 'right', 'bottom', 'left']) {
 		const border = `border-${side}`;
 		if (style.getPropertyValue(`${border}-style`) === 'none') continue;
@@ -42,6 +45,7 @@ function describe(
 		if (paint)
 			set(`${border}-color`, recolor(paint.color, 'border', background, tuning), paint.alpha);
 	}
+
 	if (root) declarations.push('color-scheme:dark');
 	return { background, rule: declarations.join(';') };
 }
@@ -54,6 +58,7 @@ export function createPage(doc: Document): Page {
 	let frame = 0;
 	let theme: MutationObserver | undefined;
 	let refreshFrame = 0;
+
 	function watchTheme(refresh: () => void) {
 		theme = new MutationObserver(() => {
 			cancelAnimationFrame(refreshFrame);
@@ -68,11 +73,13 @@ export function createPage(doc: Document): Page {
 		theme.observe(doc.head, { childList: true, subtree: true, characterData: true });
 	}
 	const scopes = new Map<Document | ShadowRoot, () => void>();
+
 	function release(scope: Document | ShadowRoot) {
 		scopes.get(scope)?.();
 		scopes.delete(scope);
 		scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((item) => item !== sheet);
 	}
+
 	function restore() {
 		theme?.disconnect();
 		cancelAnimationFrame(refreshFrame);
@@ -84,10 +91,12 @@ export function createPage(doc: Document): Page {
 		tokens.clear();
 		sheet.replaceSync('');
 	}
+
 	function apply(tuning: Tuning) {
 		restore();
 		const pending = new Set<Element>();
 		let accent: RGB | undefined;
+
 		function paint(root: Element) {
 			const read = colorReader();
 			if (root === doc.documentElement) accent = inferAccent(doc, read);
@@ -118,6 +127,7 @@ export function createPage(doc: Document): Page {
 					for (const child of shadow.querySelectorAll('*')) elements.push(child);
 				}
 			}
+
 			for (const { element, rule } of changes) {
 				let token = tokens.get(rule);
 				if (!token) {
@@ -128,6 +138,7 @@ export function createPage(doc: Document): Page {
 				element.setAttribute(attribute, token);
 			}
 		}
+
 		function clear(root: Element) {
 			for (const node of [root, ...root.querySelectorAll(`[${attribute}]`)]) {
 				const shadow = node.shadowRoot;
@@ -139,6 +150,7 @@ export function createPage(doc: Document): Page {
 				painted.delete(node);
 			}
 		}
+
 		function flush() {
 			frame = 0;
 			// Never sample our transformed colors as the next input palette.
@@ -155,9 +167,11 @@ export function createPage(doc: Document): Page {
 				throw error;
 			}
 		}
+
 		function schedule() {
 			if (!frame && pending.size) frame = requestAnimationFrame(flush);
 		}
+
 		function interaction(event: Event) {
 			if (!(event.target instanceof Element)) return;
 			const control = event.target.closest(
@@ -168,6 +182,7 @@ export function createPage(doc: Document): Page {
 				schedule();
 			}
 		}
+
 		function mutations(records: MutationRecord[]) {
 			for (const record of records) {
 				if (record.target instanceof HTMLStyleElement) pending.add(doc.documentElement);
@@ -180,6 +195,7 @@ export function createPage(doc: Document): Page {
 			}
 			schedule();
 		}
+
 		function watch(scope: Document | ShadowRoot) {
 			const observer = new MutationObserver(mutations);
 			const controller = new AbortController();
@@ -216,10 +232,12 @@ export function createPage(doc: Document): Page {
 				],
 			});
 		}
+
 		watch(doc);
 		pending.add(doc.documentElement);
 		flush();
 	}
+
 	return {
 		restore,
 		apply,

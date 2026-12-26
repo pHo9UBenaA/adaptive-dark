@@ -2,13 +2,17 @@ import { render } from 'preact';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import '../../src/ui';
+
 const original = location.href;
+
 const show = () => window.dispatchEvent(new PageTransitionEvent('pageshow'));
+
 afterEach(() => {
 	history.replaceState(null, '', original);
 	render(null, document.body);
 	document.body.replaceChildren();
 });
+
 function fixture(url?: string, all = false) {
 	const origins = new Set<string>(all ? ['http://*/*', 'https://*/*'] : []);
 	const permissions = {
@@ -40,6 +44,7 @@ function fixture(url?: string, all = false) {
 	history.replaceState(null, '', url === undefined ? '/options.html' : '/popup.html');
 	return { origins, local, openOptionsPage, query };
 }
+
 function click(name: string) {
 	const button = [...document.querySelectorAll('button')].find(
 		(item) => item.textContent === name
@@ -47,8 +52,10 @@ function click(name: string) {
 	if (!button) throw new Error(`Missing button: ${name}`);
 	button.click();
 }
+
 const status = (expected: string) =>
 	vi.waitFor(() => expect(document.querySelector('[role=status]')?.textContent).toBe(expected));
+
 it('requests and removes global access independently of form edits', async () => {
 	const { origins, local, query } = fixture();
 	show();
@@ -103,6 +110,7 @@ it('requests and removes global access independently of form edits', async () =>
 	expect(select.value).toBe('on');
 	expect(slider.value).toBe('100');
 });
+
 it('requests only the active host and removes site overrides', async () => {
 	const { origins, openOptionsPage, local, query } = fixture('https://example.org/articles');
 	show();
@@ -121,6 +129,7 @@ it('requests only the active host and removes site overrides', async () => {
 	click('settings');
 	expect(openOptionsPage).toHaveBeenCalledOnce();
 });
+
 it.each([
 	['https://example.org/', 'broad'],
 	['chrome://settings', 'unsupported'],
@@ -129,6 +138,7 @@ it.each([
 	show();
 	await vi.waitFor(() => expect(document.body.textContent).toContain(label));
 });
+
 it('reports inaccessible preferences', async () => {
 	const { local } = fixture();
 	local.get.mockRejectedValueOnce(new Error('storage'));

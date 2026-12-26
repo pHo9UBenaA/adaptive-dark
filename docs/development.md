@@ -14,6 +14,10 @@ pnpm run build
 
 Load `dist/` in Chrome. After rebuilding, reload the extension in `chrome://extensions` and reload the test pages. A Vite preview cannot supply Chrome APIs.
 
+## Code layout
+
+Leave one blank line between functions, test cases, and independent groups of declarations. Keep short, closely related constants together. Oxfmt preserves these breaks but does not insert them. Use 100 columns as a wrapping target, not a reason to split an indivisible value.
+
 ## Checks
 
 `pnpm run check` applies formatting and lint fixes. `pnpm run ci` checks without changing files. The pre-commit hook scans staged secrets and runs checks and Vitest on an isolated copy of the index. Use a Conventional Commit subject and append a `Human-Contribution` trailer. For AI-assisted changes, add one `AI-Contribution` trailer per model using `provider=…; model=…; snapshot=…; reasoning=…; date=…; scope=…`. Use `unknown` for unavailable fields. Do not include prompts or chat history.

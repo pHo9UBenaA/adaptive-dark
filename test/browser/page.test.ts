@@ -56,8 +56,12 @@ it('resamples theme selectors, CSS text and newly added styles', async () => {
 	document.body.append(style);
 	const color = () => getComputedStyle(box).backgroundColor;
 	await vi.waitFor(() => expect(color()).toBe('rgb(29, 29, 29)'));
-	style.textContent =
-		'body>div{background:blue} body>div.hot{background:red} body>div[data-theme]{background:green} body>div[hidden]{background:white}';
+	style.textContent = `
+		body > div { background: blue }
+		body > div.hot { background: red }
+		body > div[data-theme] { background: green }
+		body > div[hidden] { background: white }
+	`;
 	await vi.waitFor(() => expect(color()).not.toBe('rgb(29, 29, 29)'));
 	for (const [key, value] of [
 		['class', 'hot'],
@@ -71,7 +75,7 @@ it('resamples theme selectors, CSS text and newly added styles', async () => {
 	expect(color()).toBe('rgb(29, 29, 29)');
 });
 
-it('leaves native transparent colors and image descendants alone and releases detached trees', async () => {
+it('preserves transparency and image descendants and releases detached trees', async () => {
 	expect(page.dark()).toBe(false);
 	const container = document.createElement('section');
 	container.style.cssText = 'color:transparent;border:1px solid transparent';
@@ -96,11 +100,13 @@ it('rolls back failed stylesheet updates', () => {
 	});
 	expect(() => page.apply(defaults)).toThrow('blocked');
 });
+
 afterEach(() => {
 	page.restore();
 	document.body.replaceChildren();
 	document.body.removeAttribute('style');
 });
+
 it('uses a removable sheet and respects edits made while active', async () => {
 	document.body.style.background = 'white';
 	const card = document.createElement('article');
@@ -125,6 +131,7 @@ it('uses a removable sheet and respects edits made while active', async () => {
 	expect(getComputedStyle(added).color).toBe('rgb(0, 0, 0)');
 	expect(card.getAttributeNames()).toEqual(['style']);
 });
+
 it('detects native dark surfaces and preserves background photos', () => {
 	document.body.style.backgroundColor = 'black';
 	expect(page.dark()).toBe(true);

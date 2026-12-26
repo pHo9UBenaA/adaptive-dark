@@ -56,7 +56,12 @@ function stagedCommitFixture(t: TestContext) {
 	git('config', 'user.email', 'hook@example.test');
 	writeFileSync(
 		join(cwd, 'example.test.ts'),
-		"import { expect, it } from 'vitest';\n\nimport { example } from './example.ts';\n\nit('exports one', () => expect(example, 'invalid example').toBe(1));\n"
+		`import { expect, it } from 'vitest';
+
+import { example } from './example.ts';
+
+it('exports one', () => expect(example, 'invalid example').toBe(1));
+`
 	);
 	const source = join(cwd, 'example.ts');
 	return { source, git, commit };

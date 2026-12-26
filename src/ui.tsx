@@ -8,13 +8,16 @@ import { ranges, readSettings, sitePattern, sliders, type Settings } from './dom
 import './ui.css';
 
 const text = (key: string) => chrome.i18n.getMessage(key);
+
 type Controls = { storageKey: string; initial: Settings; allowed: boolean; everywhere: boolean };
+
 function Preferences({ storageKey, initial, allowed, everywhere }: Controls) {
 	const global = storageKey === globalKey;
 	const [draft, setDraft] = useState(initial);
 	const [granted, setGranted] = useState(allowed);
 	const [status, setStatus] = useState('');
 	const [busy, setBusy] = useState(false);
+
 	async function run(action: () => Promise<string>) {
 		if (busy) return;
 		setBusy(true);
@@ -26,6 +29,7 @@ function Preferences({ storageKey, initial, allowed, everywhere }: Controls) {
 			setBusy(false);
 		}
 	}
+
 	async function access() {
 		const permission = { origins: global ? allSites : [storageKey] };
 		if (granted) await chrome.permissions.remove(permission);
@@ -34,15 +38,18 @@ function Preferences({ storageKey, initial, allowed, everywhere }: Controls) {
 		setGranted(active);
 		return active ? 'allowed' : 'denied';
 	}
+
 	async function save() {
 		await chrome.storage.local.set({ [storageKey]: draft });
 		return 'saved';
 	}
+
 	async function reset() {
 		await chrome.storage.local.remove(storageKey);
 		setDraft(await loadSettings(storageKey));
 		return 'saved';
 	}
+
 	return (
 		<>
 			<section>
@@ -130,6 +137,7 @@ async function mount() {
 	const allowed =
 		key && popup ? await chrome.permissions.contains({ origins: [key] }) : everywhere;
 	const initial = key ? await loadSettings(key) : undefined;
+
 	render(
 		<main>
 			<header>
@@ -157,6 +165,7 @@ async function mount() {
 		document.body
 	);
 }
+
 window.addEventListener('pageshow', () => {
 	void mount().catch(() => {
 		document.body.textContent = text('failed');

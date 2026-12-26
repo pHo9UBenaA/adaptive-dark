@@ -2,6 +2,7 @@ import type { RGB } from '../../domain/palette';
 import { accent } from '../../domain/theme';
 
 type Paint = { color: RGB; alpha: number };
+
 function parse(value: string): Paint | undefined {
 	const match = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(value);
 	if (match) {
@@ -10,6 +11,7 @@ function parse(value: string): Paint | undefined {
 			? { color: [Number(match[1]), Number(match[2]), Number(match[3])], alpha }
 			: undefined;
 	}
+
 	// Let the browser gamut-map modern CSS, without sampling any page pixels.
 	const pixel = new OffscreenCanvas(1, 1).getContext('2d');
 	if (!pixel) return undefined;
@@ -23,6 +25,7 @@ function parse(value: string): Paint | undefined {
 		? { color: [bytes.getUint8(0), bytes.getUint8(1), bytes.getUint8(2)], alpha }
 		: undefined;
 }
+
 export function colorReader() {
 	const cache = new Map<string, Paint | undefined>();
 	return (value: string) => {
@@ -30,7 +33,9 @@ export function colorReader() {
 		return cache.get(value);
 	};
 }
+
 export type ColorReader = ReturnType<typeof colorReader>;
+
 export function inferAccent(doc: Document, read: ColorReader) {
 	const samples: RGB[] = [];
 	for (const element of doc.querySelectorAll('a[href],button,[role="button"]')) {

@@ -19,6 +19,7 @@ it('confines permissions to HTTP hosts and clamps stored values', () => {
 		})
 	).toEqual({ ...defaults, mode: 'system', brightness: 75, contrast: 101 });
 });
+
 it('discards stale permissions and restores on storage failure', async () => {
 	const page = {
 		dark: vi.fn(() => false),

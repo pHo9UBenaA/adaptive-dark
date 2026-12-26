@@ -13,14 +13,17 @@ it('uses the linear segment at the sRGB breakpoints and inclusive WCAG threshold
 	expect(meetsContrast(3, 'border')).toBe(true);
 	expect(meetsContrast(2.99, 'border')).toBe(false);
 });
+
 it('retains all choices and honors off even on a dark OS', () => {
 	expect(modes).toEqual(['system', 'on', 'off', 'force']);
 	expect(shouldApply(true, 'off', true, false, false)).toBe(false);
 });
+
 it('uses the neutral fallback once requested lightness reaches the gamut ceiling', () => {
 	const settings = readSettings({ brightness: 120, contrast: 112, warmth: 100 });
 	expect(recolor([0, 0, 0], 'text', [20, 20, 20], settings)).toEqual([255, 255, 255]);
 });
+
 const tuning = readSettings({
 	brightness: 115,
 	contrast: 85,
@@ -28,6 +31,7 @@ const tuning = readSettings({
 	warmth: 35,
 	oled: true,
 });
+
 const swatches: readonly [RGB, RGB, RGB, RGB][] = [
 	[
 		[155, 68, 130],
@@ -60,6 +64,7 @@ const swatches: readonly [RGB, RGB, RGB, RGB][] = [
 		[150, 98, 100],
 	],
 ];
+
 it.each(swatches)(
 	'preserves the tuned RGB palette for %j on a dark card',
 	(source, surface, text, border) => {

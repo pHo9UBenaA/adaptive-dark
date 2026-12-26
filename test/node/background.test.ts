@@ -1,4 +1,5 @@
 import { it, vi, expect } from 'vitest';
+
 function signal<Args extends unknown[]>() {
 	const listeners = new Set<(...args: Args) => unknown>();
 	return {
@@ -8,6 +9,7 @@ function signal<Args extends unknown[]>() {
 		},
 	};
 }
+
 it('registers only granted hosts and recovers after a scripting failure', async () => {
 	const onInstalled = signal<[{ reason: string }]>();
 	const onStartup = signal<[]>();

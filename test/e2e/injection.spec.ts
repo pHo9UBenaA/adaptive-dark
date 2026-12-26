@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 import manifest from '../../src/assets/manifest.json' with { type: 'json' };
 import { extractPackage, startExtension } from './extension';
 
-test('registered script reacts to the OS and restores the site without overwriting edits', async () => {
+test('follows OS changes and restores the page without losing site edits', async () => {
 	// A fixture-only required grant isolates injection from the native Chrome consent dialog.
 	const dir = extractPackage(test.info());
 	await writeFile(
@@ -22,7 +22,10 @@ test('registered script reacts to the OS and restores the site without overwriti
 		await page.route('https://*.test/**', (route) =>
 			route.fulfill({
 				contentType: 'text/html',
-				body: '<!doctype html><body style="color:black;background:white"><article style="background:white">Article</article></body>',
+				body: `<!doctype html>
+					<body style="color: black; background: white">
+						<article style="background: white">Article</article>
+					</body>`,
 			})
 		);
 		await page.emulateMedia({ colorScheme: 'dark' });

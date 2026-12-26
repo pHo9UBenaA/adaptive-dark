@@ -5,6 +5,7 @@ import { auditDependencies } from '../../../scripts/check-dependencies/osv.mts';
 
 const locked = [{ dependencies: { example: { version: '1.0.0' } } }];
 const query = { package: { ecosystem: 'npm', name: 'example' }, version: '1.0.0' };
+
 function queryBody(options?: RequestInit) {
 	if (typeof options?.body !== 'string') throw new Error('Expected a JSON request body');
 	const body: unknown = JSON.parse(options.body);
@@ -15,7 +16,7 @@ function queryBody(options?: RequestInit) {
 	return { queries };
 }
 
-it('only sends resolved identities, including aliases and transitive, dev and optional packages', async () => {
+it('sends resolved IDs for aliases, transitive, dev and optional packages', async () => {
 	const fetch = vi
 		.fn<typeof globalThis.fetch>()
 		.mockResolvedValue(Response.json({ results: [{}, {}, {}] }));
@@ -55,7 +56,7 @@ it('only sends resolved identities, including aliases and transitive, dev and op
 	);
 });
 
-it('continues only queries that have another page and logs unique findings without raw control characters', async () => {
+it('paginates unfinished queries and logs unique, escaped findings', async () => {
 	const fetch = vi
 		.fn<typeof globalThis.fetch>()
 		.mockResolvedValueOnce(
@@ -162,7 +163,7 @@ it('bounds repeated and endlessly changing pagination tokens', async () => {
 	expect(endless).toHaveBeenCalledTimes(100);
 });
 
-it('queries every unique package once in bounded batches for generated dependency lists', async () => {
+it('queries unique packages once in bounded batches for generated lists', async () => {
 	const versions = fc.uniqueArray(fc.nat({ max: 1000 }), { minLength: 1, maxLength: 200 });
 	await fc.assert(
 		fc.asyncProperty(versions, async (numbers) => {

@@ -13,6 +13,7 @@ it('decodes ordinary CSS colors without a canvas and reuses wide-gamut samples',
 	expect(read('rgb(12, 24, 36) invalid')).toBeUndefined();
 	expect(read('oklch(50% .2 25)')).toBe(read('oklch(50% .2 25)'));
 });
+
 it('maps CSS colors to sRGB and rejects fully transparent or invalid tokens', () => {
 	const read = colorReader();
 	expect(read('rgba(1, 2, 3, 0.2)')).toEqual({ color: [1, 2, 3], alpha: 0.2 });

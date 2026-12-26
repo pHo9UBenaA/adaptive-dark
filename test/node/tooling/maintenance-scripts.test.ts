@@ -31,6 +31,7 @@ const fixture = () => {
 
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync('git', args, { cwd, encoding: 'utf8' });
+
 const run = (cwd: string, env: NodeJS.ProcessEnv, script: string, ...args: string[]) =>
 	spawnSync('/bin/bash', [resolve(projectRoot, script), ...args], { cwd, env, encoding: 'utf8' });
 

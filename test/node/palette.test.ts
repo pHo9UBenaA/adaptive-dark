@@ -5,7 +5,9 @@ import { contrast, defaults, recolor, type RGB } from '../../src/domain/palette'
 
 const white: RGB = [255, 255, 255];
 const black: RGB = [0, 0, 0];
+
 const channel = fc.integer({ min: 0, max: 255 });
+
 it('keeps text legible on dark surfaces for arbitrary sRGB input', () => {
 	fc.assert(
 		fc.property(
@@ -23,6 +25,7 @@ it('keeps text legible on dark surfaces for arbitrary sRGB input', () => {
 		)
 	);
 });
+
 it('preserves brand hue and elevation while allowing true black', () => {
 	expect(contrast(black, white)).toBe(21);
 	expect(recolor(black, 'text', white, defaults)).toEqual(black);

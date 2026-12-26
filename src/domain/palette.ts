@@ -1,5 +1,6 @@
 export type RGB = readonly [number, number, number];
 export type Role = 'page' | 'surface' | 'text' | 'border';
+
 export const defaults = { brightness: 100, contrast: 100, saturation: 100, warmth: 0, oled: false };
 export type Tuning = Readonly<typeof defaults>;
 
@@ -7,16 +8,20 @@ export function linear(channel: number) {
 	const x = channel / 255;
 	return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
 }
+
 export function encodeSRGB(x: number) {
 	return x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
 }
+
 function encode(x: number) {
 	const value = encodeSRGB(x);
 	return Math.round(Math.min(1, Math.max(0, value)) * 255);
 }
+
 export function luminance([r, g, b]: RGB) {
 	return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
+
 export function contrast(first: RGB, second: RGB) {
 	const a = luminance(first) + 0.05;
 	const b = luminance(second) + 0.05;
@@ -37,6 +42,7 @@ function lab([red, green, blue]: RGB) {
 		b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
 	};
 }
+
 function rgb(light: number, a: number, b: number): RGB {
 	const l = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3;
 	const m = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3;
@@ -47,26 +53,32 @@ function rgb(light: number, a: number, b: number): RGB {
 		encode(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
 	];
 }
+
 export function meetsContrast(ratio: number, role: 'text' | 'border') {
 	return ratio >= (role === 'text' ? 4.5 : 3);
 }
+
 export function recolor(source: RGB, role: Role, background: RGB, tuning: Tuning): RGB {
 	if (role === 'page' && tuning.oled) return [0, 0, 0];
+
 	const { light, a, b } = lab(source);
 	const scale = tuning.saturation / 100;
 	const warm = tuning.warmth / 2500;
 	const brightness = (tuning.brightness - 100) / 500;
+
 	if (role === 'page' || role === 'surface') {
 		const base = role === 'page' ? 0.17 : 0.23;
 		const level = base + brightness + (1 - light) * 0.14;
 		return rgb(level, a * scale * 0.72, b * scale * 0.72 + warm);
 	}
+
 	const start =
 		(role === 'text' ? 0.93 : 0.63) - light * 0.23 + (tuning.contrast - 100) / 400 + brightness;
 	for (let level = start; level < 1; level += 0.025) {
 		const color = rgb(level, a * scale, b * scale + warm);
 		if (meetsContrast(contrast(color, background), role)) return color;
 	}
+
 	const white: RGB = [255, 255, 255];
 	return meetsContrast(contrast(white, background), role) ? white : [0, 0, 0];
 }

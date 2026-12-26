@@ -3,6 +3,7 @@ import type { Settings } from '../domain/settings';
 import type { Page } from '../ports/page';
 
 type Load = () => Promise<{ granted: boolean; settings: Settings }>;
+
 export function createSession(page: Page) {
 	let generation = 0;
 	return {
@@ -17,6 +18,7 @@ export function createSession(page: Page) {
 			}
 			if (request !== generation) return;
 			const { granted, settings } = snapshot;
+
 			function refresh() {
 				page.restore();
 				if (!shouldApply(granted, settings.mode, systemDark, false, forcedColors)) return;
@@ -25,6 +27,7 @@ export function createSession(page: Page) {
 					page.apply(settings);
 				if (settings.mode !== 'force') page.watchTheme(refresh);
 			}
+
 			refresh();
 		},
 	};

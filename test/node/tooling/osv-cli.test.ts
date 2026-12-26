@@ -18,7 +18,8 @@ it.each([
 ])(
 	'reports %s through the CLI exit status and the appropriate stream',
 	(_case, input, results, status, message) => {
-		const stub = `globalThis.fetch = async () => Response.json(${JSON.stringify({ results })});`;
+		const response = JSON.stringify({ results });
+		const stub = `globalThis.fetch = async () => Response.json(${response});`;
 		const run = spawnSync(
 			process.execPath,
 			[
