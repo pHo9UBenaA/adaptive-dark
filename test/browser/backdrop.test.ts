@@ -163,8 +163,60 @@ it('leaves unverified, colored and high-contrast patterns untouched', async () =
 	}
 });
 
+it.each([
+	'linear-gradient(120deg, white 10%, ivory 90%)',
+	'radial-gradient(circle, white, gainsboro)',
+	'repeating-conic-gradient(white 0deg, ivory 20deg)',
+])('darkens light gradient stops and restores %s', (gradient) => {
+	document.body.style.backgroundImage = gradient;
+	const original = getComputedStyle(document.body).backgroundImage;
+	const label = document.createElement('span');
+	document.body.append(label);
+	page.apply(defaults);
+	const image = getComputedStyle(document.body).backgroundImage;
+	expect(image).not.toBe(original);
+	expect(image.replaceAll(/rgb\([^)]+\)/g, '*')).toBe(original.replaceAll(/rgb\([^)]+\)/g, '*'));
+	expect(image).toContain('rgb(15, 15, 15)');
+	expect(getComputedStyle(label).color).toBe('rgb(232, 232, 232)');
+	page.restore();
+	expect(getComputedStyle(document.body).backgroundImage).toBe(original);
+});
+
+it('keeps distinct gradient stops out of the adjacent flat-surface cache', () => {
+	const flat = card(document.body);
+	const shaded = card(document.body);
+	shaded.style.backgroundImage = 'linear-gradient(white, rgb(160,160,160))';
+	const authored = getComputedStyle(shaded).backgroundImage;
+	page.apply(defaults);
+	expect(getComputedStyle(flat).backgroundImage).toBe('none');
+	const result = getComputedStyle(shaded).backgroundImage;
+	expect(result).not.toBe(authored);
+	expect(result).toContain('rgb(29, 29, 29)');
+	expect(new Set(result.match(/rgb\([^)]+\)/g)).size).toBe(2);
+});
+
+it('preserves a gradient mask, mixed layers and images used for text clipping', () => {
+	for (const background of [
+		'linear-gradient(white,transparent)',
+		'linear-gradient(white,ivory), url("data:,")',
+		'linear-gradient(white,ivory) text',
+		'linear-gradient(white,ivory) no-repeat',
+		'linear-gradient(white,ivory) center / 50% 50%',
+		'linear-gradient(in oklab, white, ivory)',
+		'linear-gradient(white,rgb(159,200,200) 80%)',
+	]) {
+		const element = document.createElement('section');
+		element.style.background = background;
+		document.body.append(element);
+		const source = getComputedStyle(element).backgroundImage;
+		page.apply(defaults);
+		expect(getComputedStyle(element).backgroundImage).toBe(source);
+		page.restore();
+	}
+});
+
 it('keeps the body canvas and text intact while converting independent cards', async () => {
-	document.body.style.cssText = 'background:linear-gradient(white, ivory);color:navy';
+	document.body.style.cssText = 'background:linear-gradient(white, transparent);color:navy';
 	const wrapper = document.createElement('main');
 	wrapper.style.backgroundColor = 'rgba(255,255,255,.5)';
 	document.body.append(wrapper);

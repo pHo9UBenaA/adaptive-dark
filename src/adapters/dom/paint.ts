@@ -1,6 +1,7 @@
 import { recolor, type RGB, type Tuning } from '../../domain/palette';
 import { blend, textOpacity } from '../../domain/theme';
 import { colorReader } from './colors';
+import { lightGradient } from './gradient';
 
 export type Backdrop = RGB | 'unknown' | 'isolated';
 export type Paint = { background: Backdrop; rule: string };
@@ -23,7 +24,7 @@ function boundary(
 		style.maskImage !== 'none'
 	)
 		return 'isolated';
-	if (!element) return style.backgroundImage === 'none' ? undefined : 'unknown';
+	if (!element) return style.backgroundImage === 'none' ? undefined : 'image';
 	if (
 		element.hasAttribute('style') &&
 		element instanceof HTMLElement &&
@@ -33,7 +34,7 @@ function boundary(
 		return 'unknown';
 	if (style.backgroundImage !== 'none') {
 		if (element === element.ownerDocument.body && isTile?.(style)) return 'tile';
-		return 'unknown';
+		return 'image';
 	}
 	// Painting a transparent root stops the body image from covering the viewport.
 	const doc = element.ownerDocument;
@@ -62,19 +63,22 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined, isTile?: 
 		const fill = style.backgroundColor;
 		const ink = style.color;
 		const treatment = protect ? 'unknown' : boundary(element, style, inherited, isTile);
+		const gradient =
+			treatment === 'image' ? lightGradient(style, page, tuning, read) : undefined;
 		const tile = treatment === 'tile';
 		const source = tile
 			? { color: white, alpha: 1 }
 			: (read(fill) ?? (root ? { color: white, alpha: 1 } : undefined));
-		const blocked = treatment === 'tile' ? undefined : treatment;
-		if (blocked || (inherited === 'unknown' && source?.alpha !== 1)) {
+		const blocked =
+			treatment === 'image' ? 'unknown' : treatment === 'tile' ? undefined : treatment;
+		if (!gradient && (blocked || (inherited === 'unknown' && source?.alpha !== 1))) {
 			// A changed ancestor must not lighten inherited text over an untouched image.
 			const rule = typeof inherited === 'string' ? '' : `color:${ink}!important`;
 			return { background: blocked ?? inherited, rule };
 		}
 		const elevated = element?.matches('dialog,[role=dialog],[popover]');
 		const bordered = style.borderStyle !== 'none';
-		const ordinary = !page && !bordered && !elevated;
+		const ordinary = !page && !bordered && !elevated && !gradient;
 		if (
 			ordinary &&
 			previous?.parent === inherited &&
@@ -88,7 +92,10 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined, isTile?: 
 		const set = (property: string, color: RGB, alpha = 1) =>
 			declarations.push(`${property}:rgb(${color.join(' ')} / ${alpha})!important`);
 		let background = base;
-		if (source) {
+		if (gradient) {
+			declarations.push(`background-image:${gradient.image}!important`);
+			background = gradient.upper;
+		} else if (source) {
 			const { color, alpha } = source;
 			let surface = recolor(color, page ? 'page' : 'surface', base, tuning);
 			if (elevated) surface = blend(white, surface, 0.06);
