@@ -4,9 +4,23 @@ function rules(sheet: CSSStyleSheet) {
 	try {
 		return sheet.cssRules;
 	} catch (error) {
-		if (error instanceof DOMException && error.name === 'SecurityError') return [];
+		if (error instanceof DOMException && error.name === 'SecurityError') return undefined;
 		throw error;
 	}
+}
+
+// Unreadable sheets and imports can hide important declarations. Verify their effects
+// after applying the output instead of trying to reconstruct the cascade.
+export function needsPairCheck(scope: Scope, output: CSSStyleSheet) {
+	for (const sheet of [...scope.styleSheets, ...scope.adoptedStyleSheets]) {
+		if (sheet === output) continue;
+		const entries = rules(sheet);
+		if (!entries) return true;
+		for (const rule of entries) {
+			if (rule instanceof CSSImportRule || rule.cssText.includes('!important')) return true;
+		}
+	}
+	return false;
 }
 
 // CSSOM edits have no DOM mutation record. Rule counts alone miss declaration changes.
@@ -18,7 +32,7 @@ function* inputs(scopes: Iterable<Scope>, output: CSSStyleSheet) {
 			yield sheet;
 			yield sheet.disabled;
 			yield sheet.media.mediaText;
-			for (const rule of rules(sheet)) yield rule.cssText;
+			for (const rule of rules(sheet) ?? []) yield rule.cssText;
 		}
 		yield scope.adoptedStyleSheets.includes(output);
 	}

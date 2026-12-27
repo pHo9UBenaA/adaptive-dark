@@ -88,6 +88,27 @@ it('protects masked, blended and priority-locked foregrounds independently', () 
 		expect(getComputedStyle(card).backgroundColor).toBe('rgb(255, 255, 255)');
 });
 
+it('withdraws a losing pair without disabling independently painted descendants', () => {
+	const styles = document.createElement('style');
+	styles.textContent = `@layer brand {
+		article {background-color:white!important}
+		aside {color:navy!important}
+	}
+	article,aside,section {background:white;color:black}`;
+	const locked = document.createElement('article');
+	const label = document.createElement('span');
+	const child = document.createElement('section');
+	locked.append(label, child);
+	const aside = document.createElement('aside');
+	document.body.append(styles, locked, aside);
+	page.apply(defaults);
+	expect(getComputedStyle(locked).backgroundColor).toBe('rgb(255, 255, 255)');
+	expect(getComputedStyle(label).color).toBe('rgb(0, 0, 0)');
+	expect(getComputedStyle(aside).color).toBe('rgb(0, 0, 128)');
+	expect(getComputedStyle(aside).backgroundColor).toBe('rgb(255, 255, 255)');
+	expect(getComputedStyle(child).backgroundColor).toBe('rgb(29, 29, 29)');
+});
+
 it('discards the entire partial sheet and all bindings on a late write failure', () => {
 	const original = [...document.adoptedStyleSheets];
 	document.body.style.background = 'orange';

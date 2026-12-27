@@ -3,7 +3,7 @@ import { blend } from '../../domain/theme';
 import type { Page } from '../../ports/page';
 import { colorReader, inferAccent } from './colors';
 import { black, createPainter, type Paint } from './paint';
-import { watchStylesheets } from './stylesheets';
+import { needsPairCheck, watchStylesheets } from './stylesheets';
 
 const white: RGB = [255, 255, 255];
 const media = new Set([
@@ -79,6 +79,7 @@ export function createPage(doc: Document): Page {
 		restore();
 		const pending = new Set<Element>();
 		const tokens = new Map<string, { id: string; users: number; css: string }>();
+		let verifyPairs = false;
 		let nextToken = 0;
 		let accent: RGB | undefined;
 
@@ -119,7 +120,7 @@ export function createPage(doc: Document): Page {
 			}
 		}
 
-		function update() {
+		function update(protectedPairs?: ReadonlySet<Element>) {
 			const elements: Element[] = [];
 			for (const root of pending) {
 				if (!root.isConnected || root.ownerDocument !== doc) {
@@ -132,7 +133,10 @@ export function createPage(doc: Document): Page {
 				elements.push(root);
 				for (const child of root.querySelectorAll('*')) elements.push(child);
 			}
-			if (pending.has(doc.documentElement)) accent = inferAccent(doc, colorReader());
+			if (pending.has(doc.documentElement)) {
+				accent = inferAccent(doc, colorReader());
+				verifyPairs = [...scopes.keys()].some((scope) => needsPairCheck(scope, sheet));
+			}
 			pending.clear();
 			const paint = createPainter(tuning, accent);
 			const changes: Element[] = [];
@@ -146,7 +150,7 @@ export function createPage(doc: Document): Page {
 					}
 					continue;
 				}
-				const result = paint(element, inherited);
+				const result = paint(element, inherited, protectedPairs?.has(element));
 				if (painted.get(element)?.rule !== result.rule) {
 					unbind(element);
 					changes.push(element);
@@ -154,7 +158,10 @@ export function createPage(doc: Document): Page {
 				painted.set(element, result);
 				const shadow = element.shadowRoot;
 				if (shadow) {
-					if (!scopes.has(shadow)) watch(shadow);
+					if (!scopes.has(shadow)) {
+						watch(shadow);
+						verifyPairs ||= needsPairCheck(shadow, sheet);
+					}
 					for (const child of shadow.querySelectorAll('*')) elements.push(child);
 				}
 			}
@@ -162,6 +169,29 @@ export function createPage(doc: Document): Page {
 			for (const [rule, token] of tokens) if (!token.users) tokens.delete(rule);
 			if (tokens.size !== sheet.cssRules.length)
 				sheet.replaceSync([...tokens.values()].map((token) => token.css).join(''));
+			return elements;
+		}
+
+		function conflicts(elements: Element[]) {
+			const expected = new Map<string, CSSStyleDeclaration>();
+			const locked = new Set<Element>();
+			for (const element of elements) {
+				const result = painted.get(element);
+				if (!result || typeof result.background === 'string') continue;
+				let pair = expected.get(result.rule);
+				if (!pair) {
+					pair = doc.createElement('span').style;
+					pair.cssText = result.rule;
+					expected.set(result.rule, pair);
+				}
+				const actual = getComputedStyle(element);
+				if (
+					(pair.color && pair.color !== actual.color) ||
+					(pair.backgroundColor && pair.backgroundColor !== actual.backgroundColor)
+				)
+					locked.add(element);
+			}
+			return locked;
 		}
 
 		function flush() {
@@ -169,7 +199,15 @@ export function createPage(doc: Document): Page {
 			// Never sample our transformed colors as the next input palette.
 			sheet.disabled = true;
 			try {
-				update();
+				const elements = update();
+				sheet.disabled = false;
+				if (!verifyPairs) return;
+				const locked = conflicts(elements);
+				if (!locked.size) return;
+				// Withdraw both colors together. Retry once, never escalate specificity.
+				for (const element of locked) pending.add(element);
+				sheet.disabled = true;
+				update(locked);
 				sheet.disabled = false;
 			} catch (error) {
 				restore();

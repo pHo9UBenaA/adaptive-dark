@@ -45,13 +45,13 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined) {
 	// A one-entry cache covers adjacent list rows without retaining pages of unique colors.
 	let previous: { parent: Backdrop; fill: string; ink: string; paint: Paint } | undefined;
 
-	return function paint(element: Element, inherited: Backdrop): Paint {
+	return function paint(element: Element, inherited: Backdrop, protect = false): Paint {
 		const style = getComputedStyle(element);
 		const root = element === element.ownerDocument.documentElement;
 		const page = root || element === element.ownerDocument.body;
 		const fill = style.backgroundColor;
 		const ink = style.color;
-		const treatment = boundary(element, style, inherited);
+		const treatment = protect ? 'unknown' : boundary(element, style, inherited);
 		const tile = treatment === 'tile';
 		const source = tile
 			? { color: white, alpha: 1 }
