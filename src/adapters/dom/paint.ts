@@ -1,6 +1,7 @@
 import { recolor, type RGB, type Tuning } from '../../domain/palette';
 import { blend, textOpacity } from '../../domain/theme';
 import { colorReader } from './colors';
+import { hasLightTile } from './pattern';
 
 export type Backdrop = RGB | 'unknown' | 'isolated';
 export type Paint = { background: Backdrop; rule: string };
@@ -16,7 +17,6 @@ function boundary(element: Element, style: CSSStyleDeclaration, inherited: Backd
 		style.maskImage !== 'none'
 	)
 		return 'isolated';
-	if (style.backgroundImage !== 'none') return 'unknown';
 	if (
 		element.hasAttribute('style') &&
 		element instanceof HTMLElement &&
@@ -24,6 +24,11 @@ function boundary(element: Element, style: CSSStyleDeclaration, inherited: Backd
 			element.style.getPropertyPriority('color'))
 	)
 		return 'unknown';
+	if (style.backgroundImage !== 'none') {
+		if (element === element.ownerDocument.body && hasLightTile(element.ownerDocument, style))
+			return 'tile';
+		return 'unknown';
+	}
 	// Painting a transparent root stops the body image from covering the viewport.
 	const doc = element.ownerDocument;
 	if (
@@ -46,8 +51,12 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined) {
 		const page = root || element === element.ownerDocument.body;
 		const fill = style.backgroundColor;
 		const ink = style.color;
-		const source = read(fill) ?? (root ? { color: white, alpha: 1 } : undefined);
-		const blocked = boundary(element, style, inherited);
+		const treatment = boundary(element, style, inherited);
+		const tile = treatment === 'tile';
+		const source = tile
+			? { color: white, alpha: 1 }
+			: (read(fill) ?? (root ? { color: white, alpha: 1 } : undefined));
+		const blocked = treatment === 'tile' ? undefined : treatment;
 		if (blocked || (inherited === 'unknown' && source?.alpha !== 1)) {
 			// A changed ancestor must not lighten inherited text over an untouched image.
 			const rule = typeof inherited === 'string' ? '' : `color:${ink}!important`;
@@ -96,6 +105,7 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined) {
 					);
 			}
 		}
+		if (tile) declarations.push('background-blend-mode:multiply!important');
 		if (root) declarations.push('color-scheme:dark');
 		const result = { background, rule: declarations.join(';') };
 		if (ordinary) previous = { parent: inherited, fill, ink, paint: result };

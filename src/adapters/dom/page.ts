@@ -208,6 +208,19 @@ export function createPage(doc: Document): Page {
 			else schedule();
 		}
 
+		function loaded(event: Event) {
+			const target = event.target;
+			if (
+				target instanceof HTMLImageElement &&
+				painted.get(doc.body)?.background === 'unknown' &&
+				doc.body &&
+				getComputedStyle(doc.body).backgroundImage === `url("${target.currentSrc}")`
+			) {
+				pending.add(doc.body);
+				schedule();
+			}
+		}
+
 		function watch(scope: Scope) {
 			const observer = new MutationObserver(mutations);
 			const controller = new AbortController();
@@ -228,6 +241,8 @@ export function createPage(doc: Document): Page {
 					signal: controller.signal,
 					capture: true,
 				});
+			if (scope === doc)
+				doc.addEventListener('load', loaded, { signal: controller.signal, capture: true });
 			scope.adoptedStyleSheets.push(sheet);
 			observer.observe(scope, {
 				childList: true,
