@@ -124,14 +124,19 @@ export function watchStylesheets(
 				break;
 			}
 			if (next.value !== snapshot[cursor++]) invalidate();
-			if (cursor % 128 === 0 && performance.now() >= deadline) break;
+			if (cursor % 128 === 0 && performance.now() >= deadline) {
+				// Yield to the next frame, not an entire polling period per slice.
+				timer = window.setTimeout(check, 16);
+				return;
+			}
 		}
+		timer = window.setTimeout(check, 400);
 	}
 
 	function visibility() {
-		clearInterval(timer);
+		clearTimeout(timer);
 		if (!doc.hidden) {
-			timer = window.setInterval(check, 400);
+			timer = window.setTimeout(check, 400);
 			invalidate();
 		} else {
 			cancelAnimationFrame(frame);
@@ -139,12 +144,12 @@ export function watchStylesheets(
 		}
 	}
 
-	if (!doc.hidden) timer = window.setInterval(check, 400);
+	if (!doc.hidden) timer = window.setTimeout(check, 400);
 	doc.addEventListener('visibilitychange', visibility, options);
 	window.addEventListener('resize', invalidate, options);
 	return () => {
 		controller.abort();
-		clearInterval(timer);
+		clearTimeout(timer);
 		cancelAnimationFrame(frame);
 	};
 }

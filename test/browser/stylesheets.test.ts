@@ -97,6 +97,23 @@ it('cancels resize work when hidden, then checks once after returning', () => {
 	expect(refresh).toHaveBeenCalledOnce();
 });
 
+it('resumes expensive scans between polls so late declarations do not wait a full interval per slice', () => {
+	vi.useFakeTimers();
+	const sheet = authorSheet();
+	sheet.replaceSync('.unused{color:red}'.repeat(1024) + 'article {background:white}');
+	const refresh = vi.fn();
+	page.watchTheme(refresh);
+	const last = sheet.cssRules[1024];
+	if (!(last instanceof CSSStyleRule)) throw new Error('Missing final rule');
+	last.style.backgroundColor = 'red';
+	let now = 0;
+	vi.spyOn(performance, 'now').mockImplementation(() => ++now);
+	vi.advanceTimersByTime(405);
+	expect(refresh).not.toHaveBeenCalled();
+	vi.advanceTimersByTime(350);
+	expect(refresh).toHaveBeenCalledOnce();
+});
+
 it('continues a time-sliced scan past 128 entries and detects a late rule insertion', () => {
 	vi.useFakeTimers();
 	const sheet = authorSheet();
