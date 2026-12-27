@@ -47,7 +47,12 @@ function boundary(
 	return undefined;
 }
 
-export function createPainter(tuning: Tuning, accent: RGB | undefined, isTile?: TileCheck) {
+export function createPainter(
+	tuning: Tuning,
+	accent: RGB | undefined,
+	isTile?: TileCheck,
+	targets?: ReadonlyMap<Element, ReadonlyMap<string, string>>
+) {
 	const read = colorReader();
 	// A one-entry cache covers adjacent list rows without retaining pages of unique colors.
 	let previous: { parent: Backdrop; fill: string; ink: string; paint: Paint } | undefined;
@@ -60,8 +65,9 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined, isTile?: 
 	): Paint {
 		const root = element !== null && element === element.ownerDocument.documentElement;
 		const page = root || (element !== null && element === element.ownerDocument.body);
-		const fill = style.backgroundColor;
-		const ink = style.color;
+		const end = element ? targets?.get(element) : undefined;
+		const fill = end?.get('background-color') ?? style.backgroundColor;
+		const ink = end?.get('color') ?? style.color;
 		const treatment = protect ? 'unknown' : boundary(element, style, inherited, isTile);
 		const gradient =
 			treatment === 'image' ? lightGradient(style, page, tuning, read) : undefined;
@@ -113,7 +119,9 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined, isTile?: 
 			for (const side of ['top', 'right', 'bottom', 'left']) {
 				const border = `border-${side}`;
 				if (style.getPropertyValue(`${border}-style`) === 'none') continue;
-				const paint = read(style.getPropertyValue(`${border}-color`));
+				const paint = read(
+					end?.get(`${border}-color`) ?? style.getPropertyValue(`${border}-color`)
+				);
 				if (paint)
 					set(
 						`${border}-color`,

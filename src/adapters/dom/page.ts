@@ -5,6 +5,7 @@ import { colorReader, inferAccent } from './colors';
 import { black, createPainter, type Paint } from './paint';
 import { createPatternReader } from './pattern';
 import { dependencies, watchStylesheets } from './stylesheets';
+import { transitionTargets } from './transitions';
 
 const white: RGB = [255, 255, 255];
 const media = new Set([
@@ -158,7 +159,7 @@ export function createPage(doc: Document): Page {
 				for (const scope of scopes.values()) scope.rescan();
 			}
 			pending.clear();
-			const paint = createPainter(tuning, accent, patterns.read);
+			const paint = createPainter(tuning, accent, patterns.read, transitionTargets(doc));
 			const changes: Element[] = [];
 			for (const element of elements) {
 				const parent = parentOf(element);
@@ -199,6 +200,7 @@ export function createPage(doc: Document): Page {
 		function conflicts(elements: Element[]) {
 			const expected = new Map<string, CSSStyleDeclaration>();
 			const locked = new Set<Element>();
+			const targets = transitionTargets(doc);
 			for (const element of elements) {
 				const result = painted.get(element);
 				if (!result || typeof result.background === 'string') continue;
@@ -209,9 +211,12 @@ export function createPage(doc: Document): Page {
 					expected.set(result.rule, pair);
 				}
 				const actual = getComputedStyle(element);
+				const end = targets.get(element);
 				if (
-					(pair.color && pair.color !== actual.color) ||
-					(pair.backgroundColor && pair.backgroundColor !== actual.backgroundColor)
+					(pair.color && pair.color !== (end?.get('color') ?? actual.color)) ||
+					(pair.backgroundColor &&
+						pair.backgroundColor !==
+							(end?.get('background-color') ?? actual.backgroundColor))
 				)
 					locked.add(element);
 			}
@@ -358,9 +363,15 @@ export function createPage(doc: Document): Page {
 			const read = colorReader();
 			const root = getComputedStyle(doc.documentElement);
 			const canvas = root.colorScheme === 'dark' ? black : white;
-			const base = read(root.backgroundColor);
+			const targets = transitionTargets(doc);
+			const base = read(
+				targets.get(doc.documentElement)?.get('background-color') ?? root.backgroundColor
+			);
 			const backdrop = base ? blend(base.color, canvas, base.alpha) : canvas;
-			const body = read(getComputedStyle(doc.body).backgroundColor);
+			const body = read(
+				targets.get(doc.body)?.get('background-color') ??
+					getComputedStyle(doc.body).backgroundColor
+			);
 			return luminance(body ? blend(body.color, backdrop, body.alpha) : backdrop) < 0.18;
 		},
 	};
