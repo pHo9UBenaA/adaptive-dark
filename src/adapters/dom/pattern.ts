@@ -1,46 +1,127 @@
-// A new Image can repeat a request even for a URL the page has already displayed.
-export function hasLightTile(doc: Document, style: CSSStyleDeclaration) {
+const maxSide = 128;
+const maxBytes = 256 * 1024;
+
+function isLightTile(image: HTMLImageElement | ImageBitmap) {
+	const width = image instanceof HTMLImageElement ? image.naturalWidth : image.width;
+	const height = image instanceof HTMLImageElement ? image.naturalHeight : image.height;
+	if (!width || !height || width > maxSide || height > maxSide) return false;
+	const context = new OffscreenCanvas(width, height).getContext('2d');
+	if (!context) return false;
+	try {
+		context.drawImage(image, 0, 0, width, height);
+		const pixels = context.getImageData(0, 0, width, height).data;
+		const bytes = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+		let varied = false;
+		for (let i = 0; i < bytes.byteLength; i += 4) {
+			const gray = bytes.getUint8(i);
+			if (
+				gray < 240 ||
+				bytes.getUint8(i + 1) !== gray ||
+				bytes.getUint8(i + 2) !== gray ||
+				bytes.getUint8(i + 3) !== 255
+			)
+				return false;
+			if (gray !== pixels[0]) varied = true;
+		}
+		return varied;
+	} catch {
+		// A page-owned image can taint the canvas, even if the CSS URL looks local.
+		return false;
+	}
+}
+
+function pageTile(doc: Document, style: CSSStyleDeclaration) {
 	if (
 		style.backgroundRepeat !== 'repeat' ||
 		style.backgroundSize !== 'auto' ||
 		style.backgroundBlendMode !== 'normal' ||
-		style.backgroundAttachment !== 'scroll' ||
-		!style.backgroundImage.startsWith('url(')
+		style.backgroundAttachment !== 'scroll'
 	)
-		return false;
+		return;
 	const root = getComputedStyle(doc.documentElement);
-	if (root.backgroundImage !== 'none' || root.backgroundColor !== 'rgba(0, 0, 0, 0)')
-		return false;
-	for (const image of doc.images) {
-		if (!image.complete || `url("${image.currentSrc}")` !== style.backgroundImage) continue;
-		const { naturalWidth: width, naturalHeight: height } = image;
-		if (!width || !height || width > 128 || height > 128) return false;
-		const context = new OffscreenCanvas(width, height).getContext('2d');
-		if (!context) return false;
-		try {
-			context.drawImage(image, 0, 0, width, height);
-			return isLightTile(context.getImageData(0, 0, width, height).data);
-		} catch {
-			// Cross-origin or newly invalidated images must remain untouched.
-			return false;
-		}
-	}
-	return false;
+	if (root.backgroundImage !== 'none' || root.backgroundColor !== 'rgba(0, 0, 0, 0)') return;
+	return /^url\("([^"\\]+)"\)$/.exec(style.backgroundImage)?.[1];
 }
 
-function isLightTile(pixels: Uint8ClampedArray) {
-	const bytes = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
-	let varied = false;
-	for (let i = 0; i < bytes.byteLength; i += 4) {
-		const gray = bytes.getUint8(i);
+async function inspect(url: string, signal: AbortSignal) {
+	const response = await fetch(url, {
+		cache: 'force-cache',
+		mode: 'same-origin',
+		redirect: 'error',
+		signal,
+	});
+	if (!response.ok || !response.body) return false;
+	const reader = response.body.getReader();
+	const bytes = new Uint8Array(maxBytes);
+	let length = 0;
+	while (true) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		if (length + value.length > maxBytes) {
+			await reader.cancel();
+			return false;
+		}
+		bytes.set(value, length);
+		length += value.length;
+	}
+	// Reject oversized PNGs before decoding: a small compressed transfer can expand substantially.
+	const header = new DataView(bytes.buffer);
+	if (
+		header.getUint32(0) !== 0x89504e47 ||
+		header.getUint32(16) > maxSide ||
+		header.getUint32(20) > maxSide
+	)
+		return false;
+	signal.throwIfAborted();
+	const bitmap = await createImageBitmap(new Blob([bytes.subarray(0, length)]));
+	try {
+		return isLightTile(bitmap);
+	} finally {
+		bitmap.close();
+	}
+}
+
+export function createPatternReader(doc: Document) {
+	let cached: { url: string; light: boolean } | undefined;
+	let active: AbortController | undefined;
+
+	function cancel() {
+		active?.abort();
+		active = undefined;
+	}
+
+	function read(style: CSSStyleDeclaration, ready: () => void) {
+		const url = pageTile(doc, style);
+		if (!url) return false;
+		for (const image of doc.images) {
+			if (image.complete && image.currentSrc === url) return isLightTile(image);
+		}
+		if (cached?.url === url) return cached.light;
 		if (
-			gray < 240 ||
-			bytes.getUint8(i + 1) !== gray ||
-			bytes.getUint8(i + 2) !== gray ||
-			bytes.getUint8(i + 3) !== 255
+			!url.startsWith(`${doc.location.origin}/`) ||
+			!new URL(url).pathname.toLowerCase().endsWith('.png')
 		)
 			return false;
-		if (gray !== pixels[0]) varied = true;
+		cancel();
+		const controller = new AbortController();
+		active = controller;
+		cached = { url, light: false };
+		void inspect(url, controller.signal)
+			.catch(() => false)
+			.then((light) => {
+				if (active !== controller) return;
+				active = undefined;
+				cached = { url, light };
+				if (light) ready();
+			});
+		return false;
 	}
-	return varied;
+
+	return {
+		read,
+		stop() {
+			if (active) cached = undefined;
+			cancel();
+		},
+	};
 }

@@ -1,7 +1,6 @@
 import { recolor, type RGB, type Tuning } from '../../domain/palette';
 import { blend, textOpacity } from '../../domain/theme';
 import { colorReader } from './colors';
-import { hasLightTile } from './pattern';
 
 export type Backdrop = RGB | 'unknown' | 'isolated';
 export type Paint = { background: Backdrop; rule: string };
@@ -9,7 +8,14 @@ export type Paint = { background: Backdrop; rule: string };
 const white: RGB = [255, 255, 255];
 export const black: RGB = [0, 0, 0];
 
-function boundary(element: Element, style: CSSStyleDeclaration, inherited: Backdrop) {
+type TileCheck = (style: CSSStyleDeclaration) => boolean;
+
+function boundary(
+	element: Element,
+	style: CSSStyleDeclaration,
+	inherited: Backdrop,
+	isTile?: TileCheck
+) {
 	if (
 		inherited === 'isolated' ||
 		style.opacity !== '1' ||
@@ -25,8 +31,7 @@ function boundary(element: Element, style: CSSStyleDeclaration, inherited: Backd
 	)
 		return 'unknown';
 	if (style.backgroundImage !== 'none') {
-		if (element === element.ownerDocument.body && hasLightTile(element.ownerDocument, style))
-			return 'tile';
+		if (element === element.ownerDocument.body && isTile?.(style)) return 'tile';
 		return 'unknown';
 	}
 	// Painting a transparent root stops the body image from covering the viewport.
@@ -40,7 +45,7 @@ function boundary(element: Element, style: CSSStyleDeclaration, inherited: Backd
 	return undefined;
 }
 
-export function createPainter(tuning: Tuning, accent: RGB | undefined) {
+export function createPainter(tuning: Tuning, accent: RGB | undefined, isTile?: TileCheck) {
 	const read = colorReader();
 	// A one-entry cache covers adjacent list rows without retaining pages of unique colors.
 	let previous: { parent: Backdrop; fill: string; ink: string; paint: Paint } | undefined;
@@ -51,7 +56,7 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined) {
 		const page = root || element === element.ownerDocument.body;
 		const fill = style.backgroundColor;
 		const ink = style.color;
-		const treatment = protect ? 'unknown' : boundary(element, style, inherited);
+		const treatment = protect ? 'unknown' : boundary(element, style, inherited, isTile);
 		const tile = treatment === 'tile';
 		const source = tile
 			? { color: white, alpha: 1 }

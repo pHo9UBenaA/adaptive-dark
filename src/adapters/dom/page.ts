@@ -3,6 +3,7 @@ import { blend } from '../../domain/theme';
 import type { Page } from '../../ports/page';
 import { colorReader, inferAccent } from './colors';
 import { black, createPainter, type Paint } from './paint';
+import { createPatternReader } from './pattern';
 import { needsPairCheck, watchStylesheets } from './stylesheets';
 
 const white: RGB = [255, 255, 255];
@@ -31,6 +32,7 @@ function parentOf(element: Element) {
 export function createPage(doc: Document): Page {
 	const attribute = `data-ad-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`;
 	const sheet = new CSSStyleSheet({ media: 'screen' });
+	const patterns = createPatternReader(doc);
 	const painted = new Map<Element, Paint>();
 	const scopes = new Map<Scope, () => void>();
 	let frame = 0;
@@ -62,6 +64,7 @@ export function createPage(doc: Document): Page {
 	}
 
 	function restore() {
+		patterns.stop();
 		stopSheets?.();
 		stopSheets = undefined;
 		refreshTheme = undefined;
@@ -138,7 +141,12 @@ export function createPage(doc: Document): Page {
 				verifyPairs = [...scopes.keys()].some((scope) => needsPairCheck(scope, sheet));
 			}
 			pending.clear();
-			const paint = createPainter(tuning, accent);
+			const paint = createPainter(tuning, accent, (style) =>
+				patterns.read(style, () => {
+					pending.add(doc.documentElement);
+					schedule();
+				})
+			);
 			const changes: Element[] = [];
 			for (const element of elements) {
 				const parent = parentOf(element);

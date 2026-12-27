@@ -16,6 +16,59 @@ async function grantedExtension() {
 	return startExtension(dir);
 }
 
+test('automatically darkens a CSS-only texture and restores the original pixels', async () => {
+	const { context, worker } = await grantedExtension();
+	try {
+		await expect
+			.poll(() => worker.evaluate(() => chrome.scripting.getRegisteredContentScripts()))
+			.toHaveLength(1);
+		const page = await context.newPage();
+		const png = await page.evaluate(() => {
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = 102;
+			const ctx = canvas.getContext('2d');
+			if (!ctx) throw new Error('Canvas unavailable');
+			ctx.fillStyle = 'white';
+			ctx.fillRect(0, 0, 102, 102);
+			ctx.fillStyle = '#f8f8f8';
+			ctx.fillRect(0, 0, 30, 102);
+			return canvas.toDataURL().slice('data:image/png;base64,'.length);
+		});
+		let analysisRequests = 0;
+		await page.route('https://granted.test/**', (route) => {
+			if (route.request().url().includes('/paper.png')) {
+				if (route.request().resourceType() === 'fetch') analysisRequests++;
+				return route.fulfill({
+					contentType: 'image/png',
+					headers: { 'Cache-Control': 'no-store' },
+					body: Buffer.from(png, 'base64'),
+				});
+			}
+			return route.fulfill({
+				contentType: 'text/html',
+				body: `<!doctype html><style>body {margin:0;background:url(/paper.png?v=1);color:black} article {background:white}</style><main>Label<article>Card</article></main>`,
+			});
+		});
+		await page.emulateMedia({ colorScheme: 'light' });
+		await page.goto('https://granted.test/');
+		const gutter = () => page.screenshot({ clip: { x: 0, y: 200, width: 102, height: 1 } });
+		const before = await gutter();
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await expect(page.locator('body')).toHaveCSS('background-blend-mode', 'multiply');
+		await expect(page.locator('main')).not.toHaveCSS('color', 'rgb(0, 0, 0)');
+		await expect(page.locator('article')).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		expect((await gutter()).equals(before)).toBe(false);
+		await page.evaluate(() => document.body.classList.add('route-change'));
+		await expect(page.locator('body')).toHaveCSS('background-blend-mode', 'multiply');
+		await page.emulateMedia({ colorScheme: 'light' });
+		await expect(page.locator('body')).toHaveCSS('background-blend-mode', 'normal');
+		expect((await gutter()).equals(before)).toBe(true);
+		expect(analysisRequests).toBe(1);
+	} finally {
+		await context.close();
+	}
+});
+
 test('preserves an unknown page tile across CSSOM edits, print and deactivation', async () => {
 	const { context, worker } = await grantedExtension();
 	try {
