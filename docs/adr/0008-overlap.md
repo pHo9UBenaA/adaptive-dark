@@ -1,6 +1,6 @@
 # 0008 · Use overlap evidence to reject unsafe color changes
 
-Status: Accepted design. Browser primitives tested; no general compositor implemented.
+Status: Accepted. The [layer guard](../../src/adapters/dom/overlap.ts) handles a restricted two-child layout, not a general compositor.
 
 ## Decision
 
@@ -34,4 +34,4 @@ On an Apple M1 with a 1280 × 720 viewport and 5,000 ten-pixel rows, read all bo
 | 126    | 1.6 / 1.9 |                  35.65 / 36.8 |
 | 154    | 1.7 / 2.0 |                  26.65 / 27.9 |
 
-Even the visible subset exceeded a 60 Hz frame. Reject exhaustive hit testing. These probes do not validate a complete overlap detector. Before enabling sibling conversion, compare actual text-region pixels and restoration on partial coverage, negative stacking levels, pointer-transparent layers, sticky movement and clipping. If a candidate cannot establish order or coverage, keep the conservative path.
+Even the visible subset exceeded a 60 Hz frame. Reject exhaustive hit testing. The adapter checks at most 32 candidate pairs per update and observes the sizes of the two layers. [Eligibility tests](../../test/browser/layers.test.ts) cover each edge and zero-sized labels. [Rendering tests](../../test/browser/overlap.test.ts) cover restoration, changes to coverage and sibling removal. Sticky movement, arbitrary stacking contexts and more than two layers are outside this guard.

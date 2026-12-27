@@ -43,6 +43,30 @@ On a visible static page with 100 rows and two CSS rules, CDP `Performance.getMe
 - **Startup:** capture a headless Chromium 161 screencast from navigation on a local fixture. The flat page showed a white sample followed by dark at about 17 ms on both builds. With an 80 ms delayed tile, the revised card was dark at about 17 ms, the gutter at about 83 ms. A light interval remains while the tile is unknown. These sampled frames cannot establish a flash-free first paint.
 - **Other pages:** in an Off → On → Off run, the background at (10, 310) on a page with a transparent body went from `#eeeeee` to `#111111` and back; on a page with an opaque body it went from white to `#0f0f0f` and back. Neither run showed an image analysis fetch. These are spot checks, not whole-page equivalence.
 
+## Integrated rendering decisions
+
+At `6b70cd4`, the [packaged fixture](../../test/e2e/injection.spec.ts) held a deferred script while checking the mapped midpoint of a paused CSS animation. It also narrowed a pointer-transparent backing, switched the system preference, confirmed `SecurityError` on a cross-origin sheet and changed a checkbox without dispatching an event. All five ZIP cases passed with the 10,000-row stress option on both pinned Chrome builds.
+
+Repeating the 30-pair insertion workload against the same original baseline gave these 10,000-row median / p95 times in milliseconds:
+
+| Chrome |      Baseline |   Integrated |
+| ------ | ------------: | -----------: |
+| 126    | 102.9 / 146.9 |  72.0 / 74.4 |
+| 154    |  78.65 / 89.4 | 55.05 / 60.2 |
+
+With 100 static rows and readable sheets, total script time was 0.44 and 0.42 ms/s with no style recalculations during the 30-second observation. The three animation event listeners brought the count to 29. Both runs retained 207 nodes, 29 listeners and three output rules after 20 and 40 removal cycles.
+
+## Opaque sheet sampling
+
+Counting offscreen entries at 12 per 400 ms would take about 167 seconds to rotate over 5,000 rows. [Visible-only rotation](0009-opaque-sheets.md) avoided that delay but repeatedly suspending inherited styles on wide branches raised idle style recalculation time to 55.1 and 46.2 ms/s. The adaptive delay at `5ed2b45` reduced that cost. Add an unreadable cross-origin focus rule and measure the same 30-second idle window. Values are page-wide script / style recalculation times in ms/s, not isolated extension costs.
+
+| Chrome |    100 rows |  5,000 rows |
+| ------ | ----------: | ----------: |
+| 126    | 1.05 / 1.35 | 0.79 / 2.49 |
+| 154    | 1.06 / 1.25 | 0.71 / 2.37 |
+
+For a separate response check, position 5,000 rows below the viewport before a visible article in DOM order. Toggle its checkbox property six times without events. An unreadable `article:has(:checked)` rule switched the surface between white and red. The converted colors alternated correctly within 259–492 ms on Chrome 126 and 252–485 ms on Chrome 154. Checked state is tested independently of the style delay. These results do not bound latency for arbitrary silent CSS changes.
+
 ## Remaining limits
 
 Unreadable stylesheets hide dependency information. Selector hints are not exhaustive, generated content support does not cover every pseudo-element, and transitions on generated boxes and arbitrary keyframe animations are not fully modeled. Complex overlaps, multiple backgrounds, partial gradients and uncertain images remain conservative. The [evaluation targets](validation-plan.md#performance) are not guarantees on arbitrary sites.

@@ -1,6 +1,6 @@
 # 0010 · Preserve the animation timeline when mapping colors
 
-Status: Accepted design for CSS animations. Prototype only; the existing [transition adapter](../../src/adapters/dom/transitions.ts) handles a separate case.
+Status: Accepted. The [motion adapter](../../src/adapters/dom/motion.ts) handles a subset of CSS animations separately from [transitions](../../src/adapters/dom/transitions.ts).
 
 ## Decision
 
@@ -17,4 +17,4 @@ In headless Chrome 126.0.6478.182 and 154.0.8037.92, animate the background from
 - A second element sharing the name also changed. Editing the author's last stop to blue under the override and removing the override at 500 ms exposed `#8080ff` on both elements, with the original object and time intact. This is why a per-element decision cannot justify a scope-wide override.
 - Direct `effect.setKeyframes()` changed the midpoint but also modified author-owned state. Passing `null` cleared the effect rather than restoring the CSS animation. Avoid relying on a saved snapshot after a concurrent author edit.
 
-The [CSS animation matching rules](https://www.w3.org/TR/css-animations-1/#animations) explain the name dependency. Interpolating mapped endpoints is not necessarily equivalent to mapping the original intermediate color. Before shipping, test contrast between stops, live playback and events, duplicate names across layers and shadow roots, newly added consumers, reduced motion, cancellation and restoration after author edits.
+The [CSS animation matching rules](https://www.w3.org/TR/css-animations-1/#animations) explain the name dependency. Interpolating mapped endpoints is not necessarily equivalent to mapping the original intermediate color. The adapter maps only complete background-color-only definitions with explicit opaque stops in readable, unconditional document sheets. It uses channel maxima for the foreground correction. [Tests](../../test/browser/motion.test.ts) exercise delay, timing, duplicate definitions, generated boxes, new consumers, cancellation and author edits. Shadow-local definitions, mixed properties and script-owned effects are not rewritten. A script animation starting without a DOM or CSS animation event can go unnoticed until a later update. The channel bound does not prove contrast for arbitrary overshooting easing functions.

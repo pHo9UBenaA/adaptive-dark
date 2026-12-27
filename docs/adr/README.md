@@ -11,7 +11,7 @@ The design uses browser-resolved input and shared output rules. It separates bac
 | [0005 · Rule dependencies](0005-rule-dependencies.md)               | Use author rules for invalidation and generated content, not to replace cascade resolution. |
 | [0006 · Image access](0006-image-access.md)                         | Allow bounded same-origin reads of eligible CSS-only decorations.                           |
 
-The following decisions guide future changes. Their probes do not represent shipped behavior.
+The following decisions document the browser probes and the subset implemented in the adapter. The [packaged regression](../../test/e2e/injection.spec.ts) exercises all four together.
 
 | Design record                                             | Decision                                                                       |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------ |

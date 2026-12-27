@@ -1,6 +1,6 @@
 # 0007 · Start permission checks before the body is ready
 
-Status: Accepted design, tested as a prototype. Not shipped.
+Status: Accepted. [Content startup](../../src/content.ts) now waits for the body, access and settings together.
 
 ## Decision
 
@@ -10,7 +10,7 @@ Read the current forced-colors and system preferences at the decision point. Det
 
 ## Evidence
 
-The [current entry](../../src/content.ts) waits for `DOMContentLoaded` when no body exists, then reads access and settings serially. A [deferred script delays that event](https://developer.mozilla.org/en-US/docs/Web/API/Document/DOMContentLoaded). Compare the ZIP at `7d19400` with an unpacked copy using parallel reads and a body observer. Grant one synthetic HTTPS origin in the test manifest. In a warm headless Chrome profile on an Apple M1, navigate 30 times per variant to a white body under a dark OS preference, with or without a deferred empty script delayed by 120 ms. Sample resolved body color on each animation frame from an inline body script. Report median / nearest-rank p95 milliseconds from first sample to `#0f0f0f`.
+The original entry waited for `DOMContentLoaded` when no body existed, then read access and settings serially. A [deferred script delays that event](https://developer.mozilla.org/en-US/docs/Web/API/Document/DOMContentLoaded). Compare the ZIP at `7d19400` with an unpacked copy using parallel reads and a body observer. Grant one synthetic HTTPS origin in the test manifest. In a warm headless Chrome profile on an Apple M1, navigate 30 times per variant to a white body under a dark OS preference, with or without a deferred empty script delayed by 120 ms. Sample resolved body color on each animation frame from an inline body script. Report median / nearest-rank p95 milliseconds from first sample to `#0f0f0f`.
 
 | Chrome         | ZIP, plain | Early, plain | ZIP, deferred | Early, deferred |
 | -------------- | ---------: | -----------: | ------------: | --------------: |
@@ -23,4 +23,4 @@ A competing [registered CSS](https://developer.chrome.com/docs/extensions/refere
 
 ## Release checks
 
-The prototype measured scheduling, not race handling. Test delayed access, a setting change before body creation, late native styles, missing body, print and restoration. Repeat [presented-frame checks](implementation-results.md#follow-up-probes) on cold navigation and delayed tiles. A zero-flash guarantee would exceed the evidence.
+The [content test](../../test/browser/content.test.ts) delays the first access reply until after a newer request and body insertion. The [ZIP test](../../test/e2e/injection.spec.ts) holds a deferred script until converted output is observable, then verifies that `DOMContentLoaded` has not started. Neither check measures cold-start presentation or eliminates the [wait for tile analysis](implementation-results.md#follow-up-probes). A zero-flash guarantee would exceed the evidence.
