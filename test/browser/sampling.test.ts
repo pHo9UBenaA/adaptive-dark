@@ -1,0 +1,58 @@
+import { afterEach, expect, it } from 'vitest';
+
+import { createSampler } from '../../src/adapters/dom/sampling';
+
+afterEach(() => document.body.replaceChildren());
+
+it('uncovers inherited author changes and reinstates every marker before returning', () => {
+	const style = document.createElement('style');
+	style.textContent = '[data-output]{color:white!important}';
+	const group = document.createElement('div');
+	const label = document.createElement('span');
+	label.textContent = 'label';
+	group.style.color = 'red';
+	group.append(label);
+	document.body.append(style, group);
+	const sampler = createSampler('data-output', (node) => node.parentElement);
+	sampler.record(label);
+	group.dataset.output = 'parent';
+	label.dataset.output = 'child';
+	expect(sampler.changed()).toBe(false);
+	group.style.color = 'blue';
+	expect(getComputedStyle(label).color).toBe('rgb(255, 255, 255)');
+	expect(sampler.changed()).toBe(true);
+	expect(group.dataset.output).toBe('parent');
+	expect(label.dataset.output).toBe('child');
+	expect(getComputedStyle(label).color).toBe('rgb(255, 255, 255)');
+});
+
+it('waits for a visible box, including at the viewport boundaries', () => {
+	const sampler = createSampler('data-output', (node) => node.parentElement);
+	const row = document.createElement('div');
+	row.style.cssText = 'position:fixed;height:10px;width:10px';
+	document.body.append(row);
+	sampler.record(row);
+	row.style.color = 'red';
+	row.style.top = '-10px';
+	expect(sampler.changed()).toBe(false);
+	row.style.top = '100vh';
+	expect(sampler.changed()).toBe(false);
+	row.style.top = '0';
+	row.style.width = '0';
+	expect(sampler.changed()).toBe(false);
+	row.style.width = '1px';
+	expect(sampler.changed()).toBe(true);
+});
+
+it('checks at most twelve entries before yielding and resumes at the next one', () => {
+	const sampler = createSampler('data-output', (node) => node.parentElement);
+	for (let i = 0; i < 13; i++) {
+		const row = document.createElement('div');
+		row.textContent = 'row';
+		document.body.append(row);
+		sampler.record(row);
+		if (i === 12) row.style.color = 'blue';
+	}
+	expect(sampler.changed()).toBe(false);
+	expect(sampler.changed()).toBe(true);
+});
