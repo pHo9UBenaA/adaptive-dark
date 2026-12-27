@@ -1,9 +1,12 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createPage } from '../../src/adapters/dom/page';
 import { defaults } from '../../src/domain/palette';
 
-const page = createPage(document);
+let page: ReturnType<typeof createPage>;
+beforeEach(() => {
+	page = createPage(document);
+});
 const blend = () => getComputedStyle(document.body).backgroundBlendMode;
 
 async function texture() {
@@ -87,6 +90,69 @@ it('rejects oversized transfers and dimensions before decoding', async () => {
 	}
 	expect(request).toHaveBeenCalledTimes(3);
 	expect(decode).not.toHaveBeenCalled();
+});
+
+it('converts the surface behind thin edge strips, not banners, sprites or centered images', async () => {
+	const request = vi.fn(async (url: string) => {
+		const canvas = new OffscreenCanvas(80, url.endsWith('strip.png') ? 3 : 24);
+		const ctx = canvas.getContext('2d');
+		if (!ctx) throw new Error('Missing canvas');
+		ctx.fillStyle = 'orange';
+		ctx.fillRect(0, 0, 80, 24);
+		return new Response(await canvas.convertToBlob());
+	});
+	vi.stubGlobal('fetch', request);
+	const header = document.createElement('header');
+	const banner = document.createElement('footer');
+	const sprite = document.createElement('button');
+	const centered = document.createElement('nav');
+	header.style.background = 'white url(/strip.png) repeat-x';
+	banner.style.background = 'white url(/banner.png) repeat-x';
+	sprite.style.background = 'white url(/sprite.png) repeat-x';
+	centered.style.background = 'white url(/center.png) center repeat-x';
+	document.body.append(header, banner, sprite, centered);
+	try {
+		page.apply(defaults);
+		await vi.waitFor(() =>
+			expect(getComputedStyle(header).backgroundColor).toBe('rgb(29, 29, 29)')
+		);
+		expect(getComputedStyle(header).backgroundImage).toContain('/strip.png');
+		expect(getComputedStyle(header).backgroundBlendMode).toBe('normal');
+		for (const element of [banner, sprite, centered])
+			expect(getComputedStyle(element).backgroundColor).toBe('rgb(255, 255, 255)');
+		expect(request).toHaveBeenCalledTimes(2);
+		page.restore();
+		expect(getComputedStyle(header).backgroundColor).toBe('rgb(255, 255, 255)');
+	} finally {
+		document.body.replaceChildren();
+	}
+});
+
+it('bounds analysis across distinct URLs and keeps a horizontal GIF separator intact', async () => {
+	// GIF89a logical screen, 1 by 1, with a single opaque pixel.
+	const gif = Uint8Array.from(
+		atob('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='),
+		(letter) => letter.codePointAt(0) ?? 0
+	);
+	const request = vi.fn(async () => new Response(gif));
+	vi.stubGlobal('fetch', request);
+	const header = document.createElement('header');
+	document.body.append(header);
+	try {
+		for (let i = 0; i < 8; i++) {
+			header.style.background = `white url(/stripe-${i}.gif) bottom repeat-x`;
+			page.apply(defaults);
+			await vi.waitFor(() =>
+				expect(getComputedStyle(header).backgroundColor).toBe('rgb(29, 29, 29)')
+			);
+		}
+		header.style.background = 'white url(/ninth.gif) repeat-x';
+		page.apply(defaults);
+		expect(request).toHaveBeenCalledTimes(8);
+		expect(getComputedStyle(header).backgroundColor).toBe('rgb(255, 255, 255)');
+	} finally {
+		header.remove();
+	}
 });
 
 it('keeps failed images unmodified and can inspect a replacement', async () => {

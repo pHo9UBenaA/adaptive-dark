@@ -1,5 +1,8 @@
 const maxSide = 128;
 const maxBytes = 256 * 1024;
+const maxCandidates = 8;
+
+type Decoration = 'tile' | 'edge';
 
 function isLightTile(image: HTMLImageElement | ImageBitmap) {
 	const width = image instanceof HTMLImageElement ? image.naturalWidth : image.width;
@@ -30,20 +33,31 @@ function isLightTile(image: HTMLImageElement | ImageBitmap) {
 	}
 }
 
-function pageTile(doc: Document, style: CSSStyleDeclaration) {
+function decoration(element: Element, style: CSSStyleDeclaration): Decoration | undefined {
 	if (
-		style.backgroundRepeat !== 'repeat' ||
 		style.backgroundSize !== 'auto' ||
 		style.backgroundBlendMode !== 'normal' ||
-		style.backgroundAttachment !== 'scroll'
+		style.backgroundAttachment !== 'scroll' ||
+		style.backgroundClip.split(',')[0] !== 'border-box'
 	)
 		return;
-	const root = getComputedStyle(doc.documentElement);
-	if (root.backgroundImage !== 'none' || root.backgroundColor !== 'rgba(0, 0, 0, 0)') return;
-	return /^url\("([^"\\]+)"\)$/.exec(style.backgroundImage)?.[1];
+	const doc = element.ownerDocument;
+	if (element === doc.body && style.backgroundRepeat === 'repeat') {
+		const root = getComputedStyle(doc.documentElement);
+		if (root.backgroundImage === 'none' && root.backgroundColor === 'rgba(0, 0, 0, 0)')
+			return 'tile';
+	}
+	if (
+		style.backgroundRepeat === 'repeat-x' &&
+		(style.backgroundPositionY === '0%' || style.backgroundPositionY === '100%') &&
+		element.matches('header,footer,nav,[role=banner]') &&
+		style.backgroundColor.startsWith('rgb(')
+	)
+		return 'edge';
+	return undefined;
 }
 
-async function inspect(url: string, signal: AbortSignal) {
+async function inspect(url: string, kind: Decoration, signal: AbortSignal) {
 	const response = await fetch(url, {
 		cache: 'force-cache',
 		mode: 'same-origin',
@@ -64,14 +78,15 @@ async function inspect(url: string, signal: AbortSignal) {
 		bytes.set(value, length);
 		length += value.length;
 	}
-	// Reject oversized PNGs before decoding: a small compressed transfer can expand substantially.
 	const header = new DataView(bytes.buffer);
-	if (
-		header.getUint32(0) !== 0x89504e47 ||
-		header.getUint32(16) > maxSide ||
-		header.getUint32(20) > maxSide
-	)
-		return false;
+	const png = header.getUint32(0) === 0x89504e47;
+	if (kind === 'edge') {
+		// Only the intrinsic height is needed. Leave the separator pixels and any animation intact.
+		const gif = header.getUint32(0) === 0x47494638;
+		const height = png ? header.getUint32(20) : gif ? header.getUint16(8, true) : 0;
+		return height > 0 && height <= 4;
+	}
+	if (!png || header.getUint32(16) > maxSide || header.getUint32(20) > maxSide) return false;
 	signal.throwIfAborted();
 	const bitmap = await createImageBitmap(new Blob([bytes.subarray(0, length)]));
 	try {
@@ -82,40 +97,38 @@ async function inspect(url: string, signal: AbortSignal) {
 }
 
 export function createPatternReader(doc: Document) {
-	let cached: { url: string; light: boolean } | undefined;
-	let active: AbortController | undefined;
+	const decisions = new Map<string, boolean>();
+	const active = new Map<string, AbortController>();
 	let notify: (() => void) | undefined;
 
-	function cancel() {
-		active?.abort();
-		active = undefined;
-	}
-
-	function read(style: CSSStyleDeclaration) {
-		const url = pageTile(doc, style);
-		if (!url) return false;
-		for (const image of doc.images) {
-			if (image.complete && image.currentSrc === url) return isLightTile(image);
+	function read(element: Element, style: CSSStyleDeclaration) {
+		const kind = decoration(element, style);
+		if (!kind) return;
+		const url = /^url\("([^"\\]+)"\)$/.exec(style.backgroundImage)?.[1];
+		if (!url) return;
+		if (kind === 'tile') {
+			for (const image of doc.images) {
+				if (image.complete && image.currentSrc === url)
+					return isLightTile(image) ? kind : undefined;
+			}
 		}
-		if (cached?.url === url) return cached.light;
-		if (
-			!url.startsWith(`${doc.location.origin}/`) ||
-			!new URL(url).pathname.toLowerCase().endsWith('.png')
-		)
-			return false;
-		cancel();
+		if (!url.startsWith(`${doc.location.origin}/`)) return;
+		const path = new URL(url).pathname.toLowerCase();
+		if (!path.endsWith('.png') && !(kind === 'edge' && path.endsWith('.gif'))) return;
+		const key = `${kind}:${url}`;
+		if (decisions.has(key)) return decisions.get(key) ? kind : undefined;
+		if (active.has(key) || decisions.size + active.size >= maxCandidates) return;
 		const controller = new AbortController();
-		active = controller;
-		cached = { url, light: false };
-		void inspect(url, controller.signal)
+		active.set(key, controller);
+		void inspect(url, kind, controller.signal)
 			.catch(() => false)
-			.then((light) => {
-				if (active !== controller) return;
-				active = undefined;
-				cached = { url, light };
-				if (light) notify?.();
+			.then((matches) => {
+				if (active.get(key) !== controller) return;
+				active.delete(key);
+				decisions.set(key, matches);
+				if (matches) notify?.();
 			});
-		return false;
+		return undefined;
 	}
 
 	return {
@@ -125,8 +138,8 @@ export function createPatternReader(doc: Document) {
 		},
 		stop() {
 			notify = undefined;
-			if (active) cached = undefined;
-			cancel();
+			for (const controller of active.values()) controller.abort();
+			active.clear();
 		},
 	};
 }

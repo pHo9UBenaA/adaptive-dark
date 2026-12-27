@@ -9,13 +9,16 @@ export type Paint = { background: Backdrop; rule: string };
 const white: RGB = [255, 255, 255];
 export const black: RGB = [0, 0, 0];
 
-type TileCheck = (style: CSSStyleDeclaration) => boolean;
+type DecorationCheck = (
+	element: Element,
+	style: CSSStyleDeclaration
+) => 'tile' | 'edge' | undefined;
 
 function boundary(
 	element: Element | null,
 	style: CSSStyleDeclaration,
 	inherited: Backdrop,
-	isTile?: TileCheck
+	decoration?: DecorationCheck
 ) {
 	if (
 		inherited === 'isolated' ||
@@ -33,8 +36,8 @@ function boundary(
 	)
 		return 'unknown';
 	if (style.backgroundImage !== 'none') {
-		if (element === element.ownerDocument.body && isTile?.(style)) return 'tile';
-		return 'image';
+		const kind = decoration?.(element, style);
+		return kind === 'edge' ? undefined : (kind ?? 'image');
 	}
 	// Painting a transparent root stops the body image from covering the viewport.
 	const doc = element.ownerDocument;
@@ -50,7 +53,7 @@ function boundary(
 export function createPainter(
 	tuning: Tuning,
 	accent: RGB | undefined,
-	isTile?: TileCheck,
+	decoration?: DecorationCheck,
 	targets?: ReadonlyMap<Element, ReadonlyMap<string, string>>
 ) {
 	const read = colorReader();
@@ -68,7 +71,7 @@ export function createPainter(
 		const end = element ? targets?.get(element) : undefined;
 		const fill = end?.get('background-color') ?? style.backgroundColor;
 		const ink = end?.get('color') ?? style.color;
-		const treatment = protect ? 'unknown' : boundary(element, style, inherited, isTile);
+		const treatment = protect ? 'unknown' : boundary(element, style, inherited, decoration);
 		const gradient =
 			treatment === 'image' ? lightGradient(style, page, tuning, read) : undefined;
 		const tile = treatment === 'tile';
