@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { motionPlan } from '../../src/adapters/dom/motion';
 import { createPage } from '../../src/adapters/dom/page';
 import { defaults } from '../../src/domain/palette';
 
@@ -21,6 +22,73 @@ afterEach(() => {
 	page.restore();
 	document.body.replaceChildren();
 	article.removeAttribute('style');
+});
+
+it('bounds every channel of the mapped stops independently of the current frame', () => {
+	const active = setup(pulse.replace('white', 'rgb(255,255,255)'));
+	const plan = motionPlan(document, new CSSStyleSheet(), defaults, [active]);
+	expect(plan.targets.get(article)?.get('')).toEqual([106, 29, 29]);
+	expect(plan.css).toContain('background-color:rgb(106 0 0)');
+});
+
+it('does not promote conditional sheets or context-dependent colors to unconditional keyframes', () => {
+	const active = setup();
+	const output = new CSSStyleSheet();
+	const css = () => motionPlan(document, output, defaults, [active]).css;
+	expect(css()).not.toBe('');
+	style.media = 'screen';
+	expect(css()).toBe('');
+	style.media = '';
+	const rule = style.sheet?.cssRules[0];
+	if (!(rule instanceof CSSKeyframesRule)) throw new Error('Missing definition');
+	const first = rule.findRule('0%');
+	if (!first) throw new Error('Missing start');
+	for (const value of ['currentcolor', 'oklch(1 0 0)', 'rgba(255,255,255,0.9)']) {
+		first.style.backgroundColor = value;
+		expect(css(), value).toBe('');
+	}
+});
+
+it('rejects page canvas and additive animations even when the same definition works on a card', () => {
+	const active = setup();
+	if (!(active.effect instanceof KeyframeEffect)) throw new Error('Missing effect');
+	const effect = active.effect;
+	const css = () => motionPlan(document, new CSSStyleSheet(), defaults, [active]).css;
+	expect(css()).not.toBe('');
+	for (const target of [document.body, document.documentElement]) {
+		effect.target = target;
+		expect(css()).toBe('');
+	}
+	effect.target = article;
+	effect.composite = 'add';
+	expect(css()).toBe('');
+	effect.composite = 'replace';
+	const host = document.createElement('div');
+	document.body.append(host);
+	const shadow = host.attachShadow({ mode: 'open' });
+	const local = document.createElement('span');
+	shadow.append(local);
+	effect.target = local;
+	expect(css()).toBe('');
+});
+
+it('ignores a transform-only effect and keeps independently animated ink and surface unpinned', () => {
+	document.body.append(article);
+	const plan = (animations: Animation[]) =>
+		motionPlan(document, new CSSStyleSheet(), defaults, animations)
+			.targets.get(article)
+			?.get('');
+	const transform = article.animate([{ transform: 'scale(1)' }, { transform: 'scale(2)' }], 1000);
+	const ink = article.animate([{ color: 'red' }, { color: 'blue' }], 1000);
+	const surface = article.animate(
+		[{ backgroundColor: 'white' }, { backgroundColor: 'red' }],
+		1000
+	);
+	expect(plan([transform])).toBeUndefined();
+	expect(plan([surface])).toBe('surface');
+	expect(plan([ink, surface])).toBe('ink');
+	expect(plan([surface, ink])).toBe('ink');
+	for (const animation of [transform, ink, surface]) animation.cancel();
 });
 
 it('keeps the same CSS timeline and restores the latest author edit', () => {
@@ -133,6 +201,13 @@ it('withdraws a shared mapping if a new consumer blends the same name with an im
 	await vi.waitFor(() => expect(fill()).toBe('rgb(68, 15, 15)'));
 	expect(getComputedStyle(article).color).toBe(mapped);
 	expect(active.currentTime).toBe(500);
+});
+
+it('keeps a delayed animation readable before its first active frame', () => {
+	setup(pulse, 'article{animation-delay:10s;background-color:white}');
+	page.apply(defaults);
+	expect(fill()).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(article).color).toBe('rgb(232, 232, 232)');
 });
 
 it('handles an animation that starts and ends without any DOM mutations', async () => {

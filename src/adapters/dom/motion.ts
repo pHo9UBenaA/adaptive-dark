@@ -64,6 +64,8 @@ export function motionPlan(
 		if (animation instanceof CSSTransition) continue;
 		const effect = animation.effect;
 		if (!(effect instanceof KeyframeEffect) || !effect.target) continue;
+		// A delayed effect without backwards fill still shows the author's static pair.
+		if (effect.getComputedTiming().progress === null) continue;
 		const element = effect.target;
 		const frames = effect.getKeyframes();
 		const ink = frames.some((frame) => 'color' in frame);
