@@ -1,6 +1,6 @@
 import { it, vi, expect } from 'vitest';
 
-it('waits for a body before reading settings at document_start', async () => {
+it('starts reads before parsing finishes but never paints a denied document', async () => {
 	const sendMessage = vi.fn().mockResolvedValue(false);
 	const get = vi.fn().mockResolvedValue({});
 	const onMessage = { addListener: vi.fn() };
@@ -13,13 +13,14 @@ it('waits for a body before reading settings at document_start', async () => {
 	try {
 		await import('../../src/content');
 		window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-		expect(sendMessage).not.toHaveBeenCalled();
+		expect(sendMessage).toHaveBeenCalledTimes(2);
+		expect(get).toHaveBeenCalledTimes(2);
 	} finally {
 		document.documentElement.append(body);
 	}
-	expect(document.body).toBe(body);
+	const original = [...document.adoptedStyleSheets];
 	document.dispatchEvent(new Event('DOMContentLoaded'));
-	await vi.waitFor(() => expect(get).toHaveBeenCalledOnce());
-	document.dispatchEvent(new Event('DOMContentLoaded'));
-	expect(sendMessage).toHaveBeenCalledOnce();
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	expect(document.adoptedStyleSheets).toEqual(original);
+	expect(sendMessage).toHaveBeenCalledTimes(2);
 });

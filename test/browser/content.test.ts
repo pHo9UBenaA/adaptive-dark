@@ -36,8 +36,24 @@ it('responds to settings, access loss and restored tabs', async () => {
 	});
 	const background = () => getComputedStyle(document.documentElement).backgroundColor;
 	const before = background();
-	await import('../../src/content');
+	const first = Promise.withResolvers<boolean>();
+	sendMessage.mockReturnValueOnce(first.promise);
+	const body = document.body;
+	body.remove();
+	try {
+		await import('../../src/content');
+		expect(sendMessage).toHaveBeenCalledOnce();
+		expect(get).toHaveBeenCalledOnce();
+		message('accessChanged');
+		await Promise.resolve();
+		expect(background()).toBe(before);
+	} finally {
+		document.documentElement.append(body);
+	}
 	await vi.waitFor(() => expect(background()).not.toBe(before));
+	first.resolve(false);
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	expect(background()).not.toBe(before);
 	expect(sendMessage).toHaveBeenCalledWith('access');
 	const key = `${location.protocol}//${location.hostname}/*`;
 	expect(get).toHaveBeenCalledWith(['appearance', key]);
@@ -45,13 +61,13 @@ it('responds to settings, access loss and restored tabs', async () => {
 	change({ appearance: {} }, 'sync');
 	message('other');
 	window.dispatchEvent(new PageTransitionEvent('pageshow'));
-	expect(sendMessage).toHaveBeenCalledOnce();
+	expect(sendMessage).toHaveBeenCalledTimes(2);
 	for (const query of ['(prefers-color-scheme: dark)', '(forced-colors: active)']) {
 		media.get(query)?.dispatchEvent(new Event('change'));
 	}
 	change({ [key]: {} }, 'local');
-	expect(sendMessage).toHaveBeenCalledTimes(4);
-	await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(4));
+	expect(sendMessage).toHaveBeenCalledTimes(5);
+	await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(5));
 	sendMessage.mockResolvedValue(false);
 	message('accessChanged');
 	await vi.waitFor(() => expect(background()).toBe(before));

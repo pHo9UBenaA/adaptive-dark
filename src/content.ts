@@ -9,13 +9,24 @@ function start(key: string) {
 	const dark = matchMedia('(prefers-color-scheme: dark)');
 	const forced = matchMedia('(forced-colors: active)');
 
+	const ready = new Promise<void>((resolve) => {
+		const observer = new MutationObserver(checkBody);
+		function checkBody() {
+			if (!document.body) return;
+			observer.disconnect();
+			resolve();
+		}
+		observer.observe(document, { childList: true, subtree: true });
+		checkBody();
+	});
+
 	async function load() {
-		const granted = (await chrome.runtime.sendMessage('access')) === true;
-		return { granted, settings: await loadSettings(key) };
+		const permission: Promise<unknown> = chrome.runtime.sendMessage('access');
+		const [access, settings] = await Promise.all([permission, loadSettings(key), ready]);
+		return { granted: access === true, settings };
 	}
 
 	function update() {
-		if (!document.body) return;
 		void session
 			.update(load, dark.matches, forced.matches)
 			.catch((error: unknown) => console.warn('Could not apply Adaptive Dark', error));
@@ -33,8 +44,7 @@ function start(key: string) {
 		if (event.persisted) update();
 	});
 
-	if (document.body) update();
-	else document.addEventListener('DOMContentLoaded', update, { once: true });
+	update();
 }
 
 const pattern = sitePattern(location.href);
