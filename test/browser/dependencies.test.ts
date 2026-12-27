@@ -57,14 +57,14 @@ it('resolves readable imported rules after a CSSOM-only edit', async () => {
 	const url = URL.createObjectURL(new Blob(['article{background:white}'], { type: 'text/css' }));
 	try {
 		const style = document.createElement('style');
-		style.textContent = `@import url("${url}");`;
+		style.textContent = `@layer base; @import url("${url}");`;
 		const loaded = new Promise((resolve) =>
 			style.addEventListener('load', resolve, { once: true })
 		);
 		const item = document.createElement('article');
 		document.body.append(style, item);
 		await loaded;
-		const imported = style.sheet?.cssRules[0];
+		const imported = style.sheet?.cssRules[1];
 		if (!(imported instanceof CSSImportRule)) throw new Error('Expected import');
 		const rule = imported.styleSheet?.cssRules[0];
 		if (!(rule instanceof CSSStyleRule)) throw new Error('Expected imported rule');
@@ -122,8 +122,14 @@ it('tracks a container resized by an adjacent flex item, not a viewport event', 
 	section.append(item);
 	main.append(aside, section);
 	document.body.append(style, main);
+	const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
+	const unobserve = vi.spyOn(ResizeObserver.prototype, 'unobserve');
 	page.apply(defaults);
 	expect(getComputedStyle(item).backgroundColor).toBe(dark);
+	expect(observe.mock.calls.map(([node]) => node)).toEqual([section]);
 	aside.style.width = '300px';
 	await vi.waitFor(() => expect(getComputedStyle(item).backgroundColor).toBe(red));
+	unobserve.mockClear();
+	section.remove();
+	await vi.waitFor(() => expect(unobserve).toHaveBeenCalledWith(section));
 });

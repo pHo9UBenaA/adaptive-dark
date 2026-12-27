@@ -13,6 +13,32 @@ afterEach(() => {
 	document.documentElement.removeAttribute('style');
 });
 
+it('emits only visible generated boxes with their own paint', () => {
+	const paint = createPainter(defaults, undefined);
+	const row = document.createElement('article');
+	const style = document.createElement('style');
+	document.body.append(style, row);
+	const rule = () => paint(row, black, false, true).rule;
+	expect(rule()).toBe(paint(row, black).rule);
+	expect(rule()).not.toContain('color-scheme');
+	style.textContent = `article::before{content:none;background:white}article::after{content:'badge';background:red}`;
+	expect(rule()).not.toContain('::before');
+	expect(rule()).toContain('&::after{background-color:rgb(106 0 0');
+	row.style.opacity = '0.5';
+	expect(rule()).not.toContain('::after');
+});
+
+it('bounds light gradient contrast by the brightest channel of each transformed stop', () => {
+	const paint = createPainter(defaults, undefined);
+	const row = document.createElement('article');
+	document.body.append(row);
+	row.style.backgroundImage = 'linear-gradient(white, rgb(160,160,160))';
+	const result = paint(row, black);
+	expect(result.background).toEqual([39, 39, 39]);
+	row.style.backgroundBlendMode = 'screen';
+	expect(paint(row, black).background).toBe('unknown');
+});
+
 it('shares plain rows, not their elevated or bordered variants', () => {
 	const paint = createPainter(defaults, undefined);
 	const row = document.createElement('div');

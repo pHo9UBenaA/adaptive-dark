@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createPage } from '../../src/adapters/dom/page';
+import { dependencies } from '../../src/adapters/dom/stylesheets';
 import { defaults } from '../../src/domain/palette';
 
 const page = createPage(document);
@@ -21,6 +22,68 @@ afterEach(() => {
 	document.adoptedStyleSheets = original;
 	document.body.replaceChildren();
 	vi.useRealTimers();
+});
+
+it('enables only the observation needed by the author selectors in each scope', () => {
+	const scope = document.createElement('div').attachShadow({ mode: 'open' });
+	const sheet = new CSSStyleSheet();
+	const output = new CSSStyleSheet();
+	output.replaceSync('a:hover + b::before { color:red!important }');
+	scope.adoptedStyleSheets = [sheet, output];
+	const { attributes, ...flags } = dependencies(scope, output);
+	expect(attributes).toEqual(
+		expect.arrayContaining([
+			'id',
+			'class',
+			'style',
+			'data-theme',
+			'hidden',
+			'disabled',
+			'aria-selected',
+			'aria-pressed',
+		])
+	);
+	expect(flags).toEqual({
+		verifyPairs: false,
+		relational: false,
+		relatedInteraction: false,
+		containers: false,
+		generated: false,
+	});
+	for (const selector of ['a:hover', 'a:focus', 'a:active', 'a:checked', 'a[open]']) {
+		sheet.replaceSync(`${selector}{color:red}`);
+		expect(dependencies(scope, output)).toMatchObject({
+			relational: false,
+			relatedInteraction: false,
+			containers: false,
+		});
+	}
+	for (const selector of [
+		'a + b',
+		'a ~ b',
+		'a:first-child',
+		'a:last-child',
+		'a:only-child',
+		'a:nth-child(2)',
+		'a:has(b)',
+	]) {
+		sheet.replaceSync(`${selector}{color:red}`);
+		expect(dependencies(scope, output)).toMatchObject({
+			relational: true,
+			relatedInteraction: false,
+		});
+	}
+	for (const selector of ['a:hover + b', 'a:focus-within', 'a:active ~ b', 'a:has(:checked)']) {
+		sheet.replaceSync(`${selector}{color:red}`);
+		expect(dependencies(scope, output)).toMatchObject({
+			relational: true,
+			relatedInteraction: true,
+		});
+	}
+	vi.spyOn(sheet, 'cssRules', 'get').mockImplementation(() => {
+		throw new DOMException('Opaque', 'SecurityError');
+	});
+	expect(dependencies(scope, output).verifyPairs).toBe(true);
 });
 
 it('matches a fresh conversion after same-count CSSOM edits and sheet replacement', () => {
@@ -62,10 +125,13 @@ it('pauses checks in hidden tabs and cancels pending work on restore', () => {
 	const sheet = authorSheet();
 	const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
 	const refresh = vi.fn();
+	const reads = vi.spyOn(sheet, 'cssRules', 'get');
 	page.apply(defaults);
 	page.watchTheme(refresh);
+	reads.mockClear();
 	sheet.replaceSync('article {background:green}');
 	vi.advanceTimersByTime(2000);
+	expect(reads).not.toHaveBeenCalled();
 	expect(refresh).not.toHaveBeenCalled();
 	hidden.mockReturnValue(false);
 	document.dispatchEvent(new Event('visibilitychange'));
@@ -108,7 +174,7 @@ it('resumes expensive scans between polls so late declarations do not wait a ful
 	last.style.backgroundColor = 'red';
 	let now = 0;
 	vi.spyOn(performance, 'now').mockImplementation(() => ++now);
-	vi.advanceTimersByTime(405);
+	vi.advanceTimersByTime(500);
 	expect(refresh).not.toHaveBeenCalled();
 	vi.advanceTimersByTime(350);
 	expect(refresh).toHaveBeenCalledOnce();

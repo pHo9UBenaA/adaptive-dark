@@ -33,6 +33,8 @@ it('only requests eligible same-origin page patterns and reuses decoded decision
 		'url(https://other.invalid/paper.png)',
 		'url(/profile?name=paper.png)',
 		'url(/sprite.png) no-repeat',
+		'url(/paper.gif)',
+		'url(/paper.png) padding-box',
 		'url(/a.png),url(/b.png)',
 		'url(/photo.jpg) center / cover',
 		'linear-gradient(black, white)',
@@ -41,10 +43,12 @@ it('only requests eligible same-origin page patterns and reuses decoded decision
 		page.apply(defaults);
 		expect(request).not.toHaveBeenCalled();
 	}
+	const close = vi.spyOn(ImageBitmap.prototype, 'close');
 	document.body.style.background = 'url(/paper.png?revision=3)';
 	page.apply(defaults);
 	page.apply(defaults);
 	await vi.waitFor(() => expect(blend()).toBe('multiply'));
+	expect(close).toHaveBeenCalledOnce();
 	page.apply({ ...defaults, oled: true });
 	expect(blend()).toBe('multiply');
 	expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(0, 0, 0)');
@@ -64,10 +68,49 @@ it('cancels pending analysis on restore and ignores a stale response', async () 
 	await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
 	page.restore();
 	expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+	const decode = vi.spyOn(window, 'createImageBitmap');
 	pending.resolve(await texture());
 	await new Promise((resolve) => requestAnimationFrame(resolve));
 	expect(blend()).toBe('normal');
+	expect(decode).not.toHaveBeenCalled();
 	document.body.removeAttribute('class');
+});
+
+it('accepts the exact size limits across chunks and cancels an overflowing stream', async () => {
+	const canvas = new OffscreenCanvas(128, 128);
+	const ctx = canvas.getContext('2d');
+	if (!ctx) throw new Error('Missing canvas');
+	ctx.fillStyle = 'white';
+	ctx.fillRect(0, 0, 128, 128);
+	ctx.fillStyle = '#f0f0f0';
+	ctx.fillRect(127, 127, 1, 1);
+	const png = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+	const cancel = vi.fn();
+	function stream(extra: number) {
+		return new Response(
+			new ReadableStream({
+				start(controller) {
+					controller.enqueue(png.slice(0, 12));
+					controller.enqueue(png.slice(12));
+					controller.enqueue(new Uint8Array(256 * 1024 - png.length + extra));
+					if (!extra) controller.close();
+				},
+				cancel,
+			})
+		);
+	}
+	vi.stubGlobal(
+		'fetch',
+		vi.fn().mockResolvedValueOnce(stream(1)).mockResolvedValueOnce(stream(0))
+	);
+	document.body.style.background = 'url(/overflow.png)';
+	page.apply(defaults);
+	await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	expect(blend()).toBe('normal');
+	document.body.style.background = 'url(/limit.png)';
+	page.apply(defaults);
+	await vi.waitFor(() => expect(blend()).toBe('multiply'));
 });
 
 it('rejects oversized transfers and dimensions before decoding', async () => {
@@ -112,6 +155,14 @@ it('converts the surface behind thin edge strips, not banners, sprites or center
 	centered.style.background = 'white url(/center.png) center repeat-x';
 	document.body.append(header, banner, sprite, centered);
 	try {
+		for (const background of [
+			'white url(/single.png) no-repeat',
+			'transparent url(/transparent.png) repeat-x',
+		]) {
+			header.style.background = background;
+			page.apply(defaults);
+		}
+		header.style.background = 'white url(/strip.png) repeat-x';
 		page.apply(defaults);
 		await vi.waitFor(() =>
 			expect(getComputedStyle(header).backgroundColor).toBe('rgb(29, 29, 29)')
