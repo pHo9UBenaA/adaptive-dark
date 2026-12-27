@@ -23,33 +23,38 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it('matches a fresh conversion after same-count CSSOM edits and sheet replacement', async () => {
+it('matches a fresh conversion after same-count CSSOM edits and sheet replacement', () => {
+	vi.useFakeTimers();
 	const author = authorSheet();
 	page.apply(defaults);
 	const rule = author.cssRules[0];
 	if (!(rule instanceof CSSStyleRule)) throw new Error('Missing article rule');
 	expect(color()).toBe('rgb(29, 29, 29)');
 	rule.style.backgroundColor = 'red';
-	await vi.waitFor(() => expect(color()).toBe('rgb(106, 0, 0)'));
+	vi.advanceTimersByTime(500);
+	expect(color()).toBe('rgb(106, 0, 0)');
 	const edited = color();
 	page.apply(defaults);
 	expect(color()).toBe(edited);
 	const replacement = new CSSStyleSheet();
 	replacement.replaceSync('article { background: white }');
 	document.adoptedStyleSheets = [replacement];
-	await vi.waitFor(() => expect(color()).toBe('rgb(29, 29, 29)'));
+	vi.advanceTimersByTime(500);
+	expect(color()).toBe('rgb(29, 29, 29)');
 	page.restore();
 	expect(document.adoptedStyleSheets).toEqual([replacement]);
 	expect(color()).toBe('rgb(255, 255, 255)');
 });
 
-it('checks the native theme on stylesheet edits even while conversion is skipped', async () => {
+it('checks the native theme on stylesheet edits even while conversion is skipped', () => {
+	vi.useFakeTimers();
 	const sheet = authorSheet();
 	sheet.replaceSync('body { background:black }');
 	const refresh = vi.fn();
 	page.watchTheme(refresh);
 	sheet.replaceSync('body { background:white }');
-	await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+	vi.advanceTimersByTime(500);
+	expect(refresh).toHaveBeenCalledOnce();
 });
 
 it('pauses checks in hidden tabs and cancels pending work on restore', () => {
@@ -111,17 +116,50 @@ it('continues a time-sliced scan past 128 entries and detects a late rule insert
 	expect(refresh).toHaveBeenCalledOnce();
 });
 
+it('does not sample its own rules or poll after hiding a visible tab', () => {
+	vi.useFakeTimers();
+	const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+	const author = authorSheet();
+	page.apply(defaults);
+	const output = document.adoptedStyleSheets.at(-1);
+	if (!output) throw new Error('Missing output');
+	const own = vi.spyOn(output, 'cssRules', 'get');
+	const reads = vi.spyOn(author, 'cssRules', 'get');
+	vi.advanceTimersByTime(950);
+	expect(reads).toHaveBeenCalledTimes(2);
+	expect(own).not.toHaveBeenCalled();
+	hidden.mockReturnValue(true);
+	document.dispatchEvent(new Event('visibilitychange'));
+	vi.advanceTimersByTime(1000);
+	expect(reads).toHaveBeenCalledTimes(2);
+});
+
+it('coalesces viewport changes and cancels the next frame on teardown', () => {
+	vi.useFakeTimers();
+	const refresh = vi.fn();
+	page.watchTheme(refresh);
+	window.dispatchEvent(new Event('resize'));
+	window.dispatchEvent(new Event('resize'));
+	vi.advanceTimersByTime(50);
+	expect(refresh).toHaveBeenCalledOnce();
+	window.dispatchEvent(new Event('resize'));
+	page.restore();
+	vi.advanceTimersByTime(50);
+	expect(refresh).toHaveBeenCalledOnce();
+});
+
 it('rolls back on unexpected author stylesheet read errors', () => {
 	const sheet = authorSheet();
 	vi.spyOn(sheet, 'cssRules', 'get').mockImplementation(() => {
-		throw new Error('failed read');
+		throw new DOMException('failed read', 'InvalidStateError');
 	});
 	expect(() => page.apply(defaults)).toThrow('failed read');
 	expect(color()).toBe('rgb(255, 255, 255)');
 	expect(document.adoptedStyleSheets).toEqual([...original, sheet]);
 });
 
-it('tolerates opaque sheets and notices edits to an open shadow stylesheet', async () => {
+it('tolerates opaque sheets and notices edits to an open shadow stylesheet', () => {
+	vi.useFakeTimers();
 	const opaque = authorSheet();
 	vi.spyOn(opaque, 'cssRules', 'get').mockImplementation(() => {
 		throw new DOMException('unreadable', 'SecurityError');
@@ -135,7 +173,8 @@ it('tolerates opaque sheets and notices edits to an open shadow stylesheet', asy
 	document.body.append(host);
 	page.apply(defaults);
 	local.replaceSync('article { background:red }');
-	await vi.waitFor(() => expect(color()).toBe('rgb(106, 0, 0)'));
+	vi.advanceTimersByTime(500);
+	expect(color()).toBe('rgb(106, 0, 0)');
 	page.restore();
 	expect(shadow.adoptedStyleSheets).toEqual([local]);
 });

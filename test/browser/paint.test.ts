@@ -1,0 +1,104 @@
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { createPage } from '../../src/adapters/dom/page';
+import { black, createPainter } from '../../src/adapters/dom/paint';
+import { defaults } from '../../src/domain/palette';
+
+const page = createPage(document);
+
+afterEach(() => {
+	page.restore();
+	document.body.replaceChildren();
+	document.body.removeAttribute('style');
+	document.documentElement.removeAttribute('style');
+});
+
+it('shares plain rows, not their elevated or bordered variants', () => {
+	const paint = createPainter(defaults, undefined);
+	const row = document.createElement('div');
+	row.style.backgroundColor = 'white';
+	document.body.append(row);
+	const plain = paint(row, black);
+	expect(paint(row, black)).toBe(plain);
+	row.setAttribute('role', 'dialog');
+	expect(paint(row, black).background).not.toEqual(plain.background);
+	row.removeAttribute('role');
+	row.style.borderLeft = '1px solid black';
+	const bordered = paint(row, black);
+	expect(bordered.rule).toContain('border-left-color');
+	expect(bordered.rule).not.toContain('border-top-color');
+	row.style.borderLeftColor = 'red';
+	expect(paint(row, black).rule).not.toBe(bordered.rule);
+	row.style.border = 'none';
+	document.body.style.backgroundColor = 'white';
+	expect(paint(document.body, black).background).toEqual([15, 15, 15]);
+});
+
+it('tints only neutral surfaces and composites against the actual parent', () => {
+	const paint = createPainter(defaults, [20, 90, 250]);
+	const plain = createPainter(defaults, undefined);
+	const row = document.createElement('div');
+	document.body.append(row);
+	row.style.backgroundColor = 'rgb(255,243,255)';
+	expect(paint(row, black)).toEqual(plain(row, black));
+	row.style.backgroundColor = 'rgb(255,244,255)';
+	expect(paint(row, black)).not.toEqual(plain(row, black));
+	row.style.backgroundColor = 'rgba(255,255,255,.5)';
+	expect(plain(row, black).background).toEqual([15, 15, 15]);
+	expect(plain(row, [101, 101, 101]).background).toEqual([65, 65, 65]);
+});
+
+it('leaves media, metadata and their descendants free of extension attributes', () => {
+	const nodes = [
+		'img',
+		'video',
+		'canvas',
+		'svg',
+		'iframe',
+		'object',
+		'embed',
+		'picture',
+		'script',
+		'style',
+		'link',
+		'meta',
+	].map((tag) => document.createElement(tag));
+	const nested = document.createElement('span');
+	nodes.find((node) => node.localName === 'object')?.append(nested);
+	document.body.append(...nodes);
+	const head = document.head.getAttributeNames();
+	page.apply(defaults);
+	expect(document.head.getAttributeNames()).toEqual(head);
+	for (const node of [...nodes, nested])
+		expect(node.getAttributeNames(), node.localName).toEqual([]);
+});
+
+it('protects masked, blended and priority-locked foregrounds independently', () => {
+	for (const css of [
+		'mask-image:linear-gradient(white,black)',
+		'mix-blend-mode:multiply',
+		'color:navy!important',
+	]) {
+		const card = document.createElement('article');
+		card.style.cssText = `background:white;${css}`;
+		document.body.append(card);
+	}
+	page.apply(defaults);
+	for (const card of document.querySelectorAll('article'))
+		expect(getComputedStyle(card).backgroundColor).toBe('rgb(255, 255, 255)');
+});
+
+it('discards the entire partial sheet and all bindings on a late write failure', () => {
+	const original = [...document.adoptedStyleSheets];
+	document.body.style.background = 'orange';
+	vi.spyOn(CSSStyleSheet.prototype, 'insertRule')
+		.mockReturnValueOnce(0)
+		.mockImplementationOnce(() => {
+			throw new Error('second write');
+		});
+	expect(() => page.apply(defaults)).toThrow('second write');
+	expect(document.adoptedStyleSheets).toEqual(original);
+	expect(
+		document.documentElement.getAttributeNames().some((name) => name.startsWith('data-ad-'))
+	).toBe(false);
+});

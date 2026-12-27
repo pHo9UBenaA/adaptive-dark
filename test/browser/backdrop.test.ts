@@ -43,14 +43,15 @@ it('corrects low-contrast text after alpha compositing without revealing hidden 
 	expect(getComputedStyle(hidden).color).toBe('rgba(0, 0, 0, 0)');
 });
 
-function tile(ink: string) {
+function tile(ink: string, width = 8, height = 8) {
 	const canvas = document.createElement('canvas');
-	canvas.width = 8;
-	canvas.height = 8;
+	canvas.width = width;
+	canvas.height = height;
 	const context = canvas.getContext('2d');
 	if (!context) throw new Error('Canvas missing');
 	context.fillStyle = 'white';
-	context.fillRect(0, 0, 8, 8);
+	context.fillRect(0, 0, width, height);
+	context.clearRect(0, 0, 4, 4);
 	context.fillStyle = ink;
 	context.fillRect(0, 0, 4, 4);
 	return canvas.toDataURL();
@@ -81,6 +82,51 @@ it('blends a verified page pattern without painting the root, child media or a c
 	expect(getComputedStyle(document.body).backgroundBlendMode).toBe('normal');
 	page.restore();
 	expect(getComputedStyle(document.body).backgroundImage).toBe(original);
+});
+
+it('requires the exact small, opaque page tile, not a similar image or a local decoration', async () => {
+	const unrelated = new Image();
+	unrelated.src = tile('#f0f0f0');
+	await unrelated.decode();
+	document.body.append(unrelated);
+	for (const url of [
+		tile('#f8f8f8', 129),
+		tile('#f8f8f8', 8, 129),
+		tile('rgba(255,255,255,.5)'),
+	]) {
+		const sample = new Image();
+		sample.src = url;
+		await sample.decode();
+		document.body.append(sample);
+		document.body.style.backgroundImage = `url("${url}")`;
+		page.apply(defaults);
+		expect(getComputedStyle(document.body).backgroundBlendMode).toBe('normal');
+		page.restore();
+	}
+	const banner = card(document.body);
+	banner.style.backgroundImage = `url("${unrelated.src}")`;
+	page.apply(defaults);
+	expect(getComputedStyle(banner).backgroundBlendMode).toBe('normal');
+});
+
+it('respects authored sizing, blending, attachment and root imagery', async () => {
+	const sample = new Image();
+	sample.src = tile('#f8f8f8');
+	await sample.decode();
+	document.body.append(sample);
+	for (const css of [
+		'background-size:cover',
+		'background-blend-mode:screen',
+		'background-attachment:fixed',
+		'',
+	]) {
+		document.body.style.cssText = `background-image:url("${sample.src}");${css}`;
+		if (!css) document.documentElement.style.backgroundImage = 'linear-gradient(white,ivory)';
+		const blend = getComputedStyle(document.body).backgroundBlendMode;
+		page.apply(defaults);
+		expect(getComputedStyle(document.body).backgroundBlendMode).toBe(blend);
+		page.restore();
+	}
 });
 
 it('rechecks late tile evidence and falls back when pixel access fails', async () => {
@@ -135,6 +181,7 @@ it('keeps the body canvas and text intact while converting independent cards', a
 	await vi.waitFor(() => expect(getComputedStyle(late).backgroundColor).toBe(dark));
 	document.body.style.background = 'white';
 	await vi.waitFor(() => expect(getComputedStyle(wrapper).color).not.toBe('rgb(0, 0, 128)'));
+	expect(getComputedStyle(root).backgroundColor).toBe('rgb(15, 15, 15)');
 	page.restore();
 	expect(getComputedStyle(first).backgroundColor).toBe(white);
 	expect(getComputedStyle(document.body).backgroundColor).toBe(white);
