@@ -11,4 +11,13 @@ The design uses browser-resolved input and shared output rules. It separates bac
 | [0005 · Rule dependencies](0005-rule-dependencies.md)               | Use author rules for invalidation and generated content, not to replace cascade resolution. |
 | [0006 · Image access](0006-image-access.md)                         | Allow bounded same-origin reads of eligible CSS-only decorations.                           |
 
+The following decisions guide future changes. Their probes do not represent shipped behavior.
+
+| Design record                                             | Decision                                                                       |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| [0007 · First paint](0007-first-paint.md)                 | Overlap activation checks with parsing rather than paint before authorization. |
+| [0008 · Overlap](0008-overlap.md)                         | Use geometry to flag uncertain pairs, not to reconstruct every painted pixel.  |
+| [0009 · Opaque sheets](0009-opaque-sheets.md)             | Check resolved effects without polling the entire document for each sample.    |
+| [0010 · Animation ownership](0010-animation-ownership.md) | Preserve the timeline and avoid remapping a shared animation for one consumer. |
+
 [Browser findings](browser-findings.md) cover cascade, color expressions and DevTools. [Chrome boundary probes](boundary-findings.md) cover extension access, background blending and the packaged baseline. The [validation plan](validation-plan.md) defines performance budgets and conditions for revisiting decisions.
