@@ -9,30 +9,80 @@ function rules(sheet: CSSStyleSheet) {
 	}
 }
 
-// Unreadable sheets and imports can hide important declarations. Verify their effects
-// after applying the output instead of trying to reconstruct the cascade.
-export function needsPairCheck(scope: Scope, output: CSSStyleSheet) {
-	for (const sheet of [...scope.styleSheets, ...scope.adoptedStyleSheets]) {
-		if (sheet === output) continue;
+function* sources(scope: Scope, output: CSSStyleSheet) {
+	const sheets = new Set([...scope.styleSheets, ...scope.adoptedStyleSheets]);
+	sheets.delete(output);
+	for (const sheet of sheets) {
 		const entries = rules(sheet);
-		if (!entries) return true;
-		for (const rule of entries) {
-			if (rule instanceof CSSImportRule || rule.cssText.includes('!important')) return true;
+		yield { sheet, entries };
+		// Imports precede style rules. Their CSS text contains the URL, not the imported declarations.
+		for (const rule of entries ?? []) {
+			if (rule instanceof CSSImportRule && rule.styleSheet) sheets.add(rule.styleSheet);
+			else if (!(rule instanceof CSSLayerStatementRule)) break;
 		}
 	}
-	return false;
+}
+
+export function dependencies(scope: Scope, output: CSSStyleSheet) {
+	const attributes = new Set([
+		'id',
+		'class',
+		'style',
+		'data-theme',
+		'hidden',
+		'disabled',
+		'aria-selected',
+		'aria-pressed',
+	]);
+	let verifyPairs = false;
+	let relational = false;
+	let relatedInteraction = false;
+	let containers = false;
+	let generated = false;
+
+	function visit(entries: CSSRuleList) {
+		for (const rule of entries) {
+			if (rule instanceof CSSContainerRule) containers = true;
+			if (rule instanceof CSSStyleRule) {
+				const selector = rule.selectorText;
+				// These are invalidation hints only. Chrome still decides which rules win.
+				const related = /:has\(|:focus-within|[+~]|:(?:nth|first|last|only)-/.test(
+					selector
+				);
+				relational ||= related;
+				relatedInteraction ||= related && /:(?:focus|hover|active|checked)/.test(selector);
+				generated ||= /:(?:before|after)\b/.test(selector);
+				for (const match of selector.matchAll(/\[([\w-]+)/g))
+					if (match[1]) attributes.add(match[1]);
+				verifyPairs ||= rule.style.cssText.includes('!important');
+			}
+			if (rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule)
+				visit(rule.cssRules);
+		}
+	}
+	for (const { entries } of sources(scope, output)) {
+		if (entries) visit(entries);
+		else verifyPairs = true;
+	}
+	return {
+		attributes: [...attributes],
+		verifyPairs,
+		relational,
+		relatedInteraction,
+		containers,
+		generated,
+	};
 }
 
 // CSSOM edits have no DOM mutation record. Rule counts alone miss declaration changes.
 function* inputs(scopes: Iterable<Scope>, output: CSSStyleSheet) {
 	for (const scope of scopes) {
 		yield scope;
-		for (const sheet of [...scope.styleSheets, ...scope.adoptedStyleSheets]) {
-			if (sheet === output) continue;
+		for (const { sheet, entries } of sources(scope, output)) {
 			yield sheet;
 			yield sheet.disabled;
 			yield sheet.media.mediaText;
-			for (const rule of rules(sheet) ?? []) yield rule.cssText;
+			for (const rule of entries ?? []) yield rule.cssText;
 		}
 		yield scope.adoptedStyleSheets.includes(output);
 	}

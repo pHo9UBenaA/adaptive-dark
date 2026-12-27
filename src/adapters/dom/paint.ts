@@ -11,7 +11,7 @@ export const black: RGB = [0, 0, 0];
 type TileCheck = (style: CSSStyleDeclaration) => boolean;
 
 function boundary(
-	element: Element,
+	element: Element | null,
 	style: CSSStyleDeclaration,
 	inherited: Backdrop,
 	isTile?: TileCheck
@@ -23,6 +23,7 @@ function boundary(
 		style.maskImage !== 'none'
 	)
 		return 'isolated';
+	if (!element) return style.backgroundImage === 'none' ? undefined : 'unknown';
 	if (
 		element.hasAttribute('style') &&
 		element instanceof HTMLElement &&
@@ -50,10 +51,14 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined, isTile?: 
 	// A one-entry cache covers adjacent list rows without retaining pages of unique colors.
 	let previous: { parent: Backdrop; fill: string; ink: string; paint: Paint } | undefined;
 
-	return function paint(element: Element, inherited: Backdrop, protect = false): Paint {
-		const style = getComputedStyle(element);
-		const root = element === element.ownerDocument.documentElement;
-		const page = root || element === element.ownerDocument.body;
+	function resolve(
+		element: Element | null,
+		style: CSSStyleDeclaration,
+		inherited: Backdrop,
+		protect: boolean
+	): Paint {
+		const root = element !== null && element === element.ownerDocument.documentElement;
+		const page = root || (element !== null && element === element.ownerDocument.body);
 		const fill = style.backgroundColor;
 		const ink = style.color;
 		const treatment = protect ? 'unknown' : boundary(element, style, inherited, isTile);
@@ -67,7 +72,7 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined, isTile?: 
 			const rule = typeof inherited === 'string' ? '' : `color:${ink}!important`;
 			return { background: blocked ?? inherited, rule };
 		}
-		const elevated = element.matches('dialog,[role=dialog],[popover]');
+		const elevated = element?.matches('dialog,[role=dialog],[popover]');
 		const bordered = style.borderStyle !== 'none';
 		const ordinary = !page && !bordered && !elevated;
 		if (
@@ -115,5 +120,23 @@ export function createPainter(tuning: Tuning, accent: RGB | undefined, isTile?: 
 		const result = { background, rule: declarations.join(';') };
 		if (ordinary) previous = { parent: inherited, fill, ink, paint: result };
 		return result;
+	}
+
+	return function paint(
+		element: Element,
+		inherited: Backdrop,
+		protect = false,
+		generated = false
+	): Paint {
+		const host = resolve(element, getComputedStyle(element), inherited, protect);
+		if (!generated) return host;
+		let rule = host.rule;
+		for (const pseudo of ['::before', '::after']) {
+			const style = getComputedStyle(element, pseudo);
+			if (style.content === 'none' || style.content === 'normal') continue;
+			const content = resolve(null, style, host.background, false);
+			if (content.rule) rule += `;&${pseudo}{${content.rule}}`;
+		}
+		return { background: host.background, rule };
 	};
 }

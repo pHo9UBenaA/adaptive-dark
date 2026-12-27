@@ -4,7 +4,7 @@ import type { Page } from '../../ports/page';
 import { colorReader, inferAccent } from './colors';
 import { black, createPainter, type Paint } from './paint';
 import { createPatternReader } from './pattern';
-import { needsPairCheck, watchStylesheets } from './stylesheets';
+import { dependencies, watchStylesheets } from './stylesheets';
 
 const white: RGB = [255, 255, 255];
 const media = new Set([
@@ -34,7 +34,8 @@ export function createPage(doc: Document): Page {
 	const sheet = new CSSStyleSheet({ media: 'screen' });
 	const patterns = createPatternReader(doc);
 	const painted = new Map<Element, Paint>();
-	const scopes = new Map<Scope, () => void>();
+	const scopes = new Map<Scope, { stop: () => void; rescan: () => void }>();
+	let sizes: ResizeObserver | undefined;
 	let frame = 0;
 	let theme: MutationObserver | undefined;
 	let refreshFrame = 0;
@@ -58,7 +59,7 @@ export function createPage(doc: Document): Page {
 	}
 
 	function release(scope: Scope) {
-		scopes.get(scope)?.();
+		scopes.get(scope)?.stop();
 		scopes.delete(scope);
 		scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((item) => item !== sheet);
 	}
@@ -69,6 +70,8 @@ export function createPage(doc: Document): Page {
 	}
 
 	function resetOutput() {
+		sizes?.disconnect();
+		sizes = undefined;
 		stopSheets?.();
 		stopSheets = undefined;
 		refreshTheme = undefined;
@@ -91,6 +94,8 @@ export function createPage(doc: Document): Page {
 		});
 		const tokens = new Map<string, { id: string; users: number; css: string }>();
 		let verifyPairs = false;
+		let generated = false;
+		let containers = false;
 		let nextToken = 0;
 		let accent: RGB | undefined;
 
@@ -126,6 +131,7 @@ export function createPage(doc: Document): Page {
 					release(shadow);
 					for (const child of shadow.children) clear(child);
 				}
+				sizes?.unobserve(node);
 				node.removeAttribute(attribute);
 				unbind(node);
 			}
@@ -146,7 +152,10 @@ export function createPage(doc: Document): Page {
 			}
 			if (pending.has(doc.documentElement)) {
 				accent = inferAccent(doc, colorReader());
-				verifyPairs = [...scopes.keys()].some((scope) => needsPairCheck(scope, sheet));
+				verifyPairs = false;
+				generated = false;
+				containers = false;
+				for (const scope of scopes.values()) scope.rescan();
 			}
 			pending.clear();
 			const paint = createPainter(tuning, accent, patterns.read);
@@ -161,7 +170,14 @@ export function createPage(doc: Document): Page {
 					}
 					continue;
 				}
-				const result = paint(element, inherited, protectedPairs?.has(element));
+				if (containers && getComputedStyle(element).containerType !== 'normal') {
+					sizes ??= new ResizeObserver((entries) => {
+						for (const entry of entries) pending.add(entry.target);
+						schedule();
+					});
+					sizes.observe(element);
+				} else sizes?.unobserve(element);
+				const result = paint(element, inherited, protectedPairs?.has(element), generated);
 				if (painted.get(element)?.rule !== result.rule) {
 					unbind(element);
 					changes.push(element);
@@ -169,10 +185,7 @@ export function createPage(doc: Document): Page {
 				painted.set(element, result);
 				const shadow = element.shadowRoot;
 				if (shadow) {
-					if (!scopes.has(shadow)) {
-						watch(shadow);
-						verifyPairs ||= needsPairCheck(shadow, sheet);
-					}
+					if (!scopes.has(shadow)) watch(shadow).rescan();
 					for (const child of shadow.querySelectorAll('*')) elements.push(child);
 				}
 			}
@@ -230,18 +243,20 @@ export function createPage(doc: Document): Page {
 			if (!frame && pending.size) frame = requestAnimationFrame(flush);
 		}
 
-		function interaction(event: Event) {
+		function interaction(event: Event, relational: boolean) {
 			if (!(event.target instanceof Element)) return;
 			const control = event.target.closest(
 				'a,button,input,textarea,select,summary,[role=button],[tabindex]'
 			);
-			if (control) {
-				pending.add(control);
+			const target = relational ? doc.documentElement : control;
+			if (target) {
+				pending.add(target);
 				schedule();
 			}
 		}
 
-		function mutations(records: MutationRecord[]) {
+		function mutations(records: MutationRecord[], relational: boolean) {
+			if (relational) pending.add(doc.documentElement);
 			for (const record of records) {
 				if (record.target instanceof HTMLStyleElement) pending.add(doc.documentElement);
 				else if (record.type === 'attributes' && record.target instanceof Element)
@@ -271,12 +286,32 @@ export function createPage(doc: Document): Page {
 		}
 
 		function watch(scope: Scope) {
-			const observer = new MutationObserver(mutations);
+			let relational = false;
+			let relatedInteraction = false;
+			const onInteraction = (event: Event) => interaction(event, relatedInteraction);
+			const observer = new MutationObserver((records) => mutations(records, relational));
 			const controller = new AbortController();
-			scopes.set(scope, () => {
-				observer.disconnect();
-				controller.abort();
-			});
+			const subscription = {
+				stop() {
+					observer.disconnect();
+					controller.abort();
+				},
+				rescan() {
+					const hints = dependencies(scope, sheet);
+					verifyPairs ||= hints.verifyPairs;
+					generated ||= hints.generated;
+					containers ||= hints.containers;
+					relational = hints.relational;
+					relatedInteraction = hints.relatedInteraction;
+					observer.observe(scope, {
+						childList: true,
+						subtree: true,
+						attributes: true,
+						attributeFilter: hints.attributes,
+					});
+				},
+			};
+			scopes.set(scope, subscription);
 			for (const type of [
 				'focusin',
 				'focusout',
@@ -286,27 +321,14 @@ export function createPage(doc: Document): Page {
 				'pointerup',
 				'change',
 			])
-				scope.addEventListener(type, interaction, {
+				scope.addEventListener(type, onInteraction, {
 					signal: controller.signal,
 					capture: true,
 				});
 			if (scope === doc)
 				doc.addEventListener('load', loaded, { signal: controller.signal, capture: true });
 			scope.adoptedStyleSheets.push(sheet);
-			observer.observe(scope, {
-				childList: true,
-				subtree: true,
-				attributes: true,
-				attributeFilter: [
-					'class',
-					'style',
-					'data-theme',
-					'hidden',
-					'disabled',
-					'aria-selected',
-					'aria-pressed',
-				],
-			});
+			return subscription;
 		}
 
 		watch(doc);
