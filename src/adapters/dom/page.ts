@@ -1,102 +1,38 @@
-import { luminance, recolor, type RGB, type Tuning } from '../../domain/palette';
-import { blend, textOpacity } from '../../domain/theme';
+import { luminance, type RGB, type Tuning } from '../../domain/palette';
+import { blend } from '../../domain/theme';
 import type { Page } from '../../ports/page';
-import { colorReader, inferAccent, type ColorReader } from './colors';
+import { colorReader, inferAccent } from './colors';
+import { black, createPainter, type Paint } from './paint';
 import { watchStylesheets } from './stylesheets';
 
 const white: RGB = [255, 255, 255];
-const black: RGB = [0, 0, 0];
+const media = new Set([
+	'img',
+	'video',
+	'canvas',
+	'svg',
+	'iframe',
+	'object',
+	'embed',
+	'picture',
+	'script',
+	'style',
+	'link',
+	'meta',
+	'head',
+]);
+type Scope = Document | ShadowRoot;
 
-const media = 'img,video,canvas,svg,iframe,object,embed,picture,script,style,link,meta,head';
-
-type Backdrop = RGB | 'unknown' | 'isolated';
-
-function boundary(
-	element: Element,
-	style: CSSStyleDeclaration,
-	inherited: Backdrop
-): Backdrop | undefined {
-	if (
-		inherited === 'isolated' ||
-		style.opacity !== '1' ||
-		style.mixBlendMode !== 'normal' ||
-		style.maskImage !== 'none'
-	)
-		return 'isolated';
-	if (style.backgroundImage !== 'none') return 'unknown';
-	if (
-		element instanceof HTMLElement &&
-		(element.style.getPropertyPriority('background-color') ||
-			element.style.getPropertyPriority('color'))
-	)
-		return 'unknown';
-	// Painting a transparent root stops the body image from covering the viewport.
-	const doc = element.ownerDocument;
-	if (
-		element === doc.documentElement &&
-		style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
-		getComputedStyle(doc.body).backgroundImage !== 'none'
-	)
-		return 'unknown';
-	return undefined;
-}
-
-function describe(
-	element: Element,
-	style: CSSStyleDeclaration,
-	inherited: Backdrop,
-	tuning: Tuning,
-	read: ColorReader,
-	accent: RGB | undefined
-) {
-	const root = element === element.ownerDocument.documentElement;
-	const page = root || element === element.ownerDocument.body;
-	const source = read(style.backgroundColor) ?? (root ? { color: white, alpha: 1 } : undefined);
-	const blocked = boundary(element, style, inherited);
-	if (blocked || (inherited === 'unknown' && source?.alpha !== 1)) {
-		// A changed ancestor must not lighten inherited text over an untouched image.
-		const rule = typeof inherited === 'string' ? '' : `color:${style.color}!important`;
-		return { background: blocked ?? inherited, rule };
-	}
-	const base = typeof inherited === 'string' ? black : inherited;
-	const declarations: string[] = [];
-	const set = (property: string, color: RGB, alpha = 1) =>
-		declarations.push(`${property}:rgb(${color.join(' ')} / ${alpha})!important`);
-	let background = base;
-	if (source) {
-		const { color, alpha } = source;
-		let surface = recolor(color, page ? 'page' : 'surface', base, tuning);
-		if (element.matches('dialog,[role=dialog],[popover]'))
-			surface = blend(white, surface, 0.06);
-		if (accent && !(page && tuning.oled) && Math.max(...color) - Math.min(...color) < 12)
-			surface = blend(accent, surface, (0.03 * tuning.saturation) / 100);
-		set('background-color', surface, alpha);
-		background = alpha === 1 ? surface : blend(surface, base, alpha);
-	}
-
-	const foreground = read(style.color);
-	if (foreground) {
-		const text = recolor(foreground.color, 'text', background, tuning);
-		set('color', text, textOpacity(text, background, foreground.alpha));
-	}
-
-	for (const side of ['top', 'right', 'bottom', 'left']) {
-		const border = `border-${side}`;
-		if (style.getPropertyValue(`${border}-style`) === 'none') continue;
-		const paint = read(style.getPropertyValue(`${border}-color`));
-		if (paint)
-			set(`${border}-color`, recolor(paint.color, 'border', background, tuning), paint.alpha);
-	}
-
-	if (root) declarations.push('color-scheme:dark');
-	return { background, rule: declarations.join(';') };
+function parentOf(element: Element) {
+	const container = element.parentNode;
+	return container instanceof ShadowRoot ? container.host : element.parentElement;
 }
 
 export function createPage(doc: Document): Page {
 	const attribute = `data-ad-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`;
 	const sheet = new CSSStyleSheet({ media: 'screen' });
-	const painted = new Map<Element, Backdrop>();
-	const tokens = new Map<string, string>();
+	const painted = new Map<Element, Paint>();
+	const scopes = new Map<Scope, () => void>();
 	let frame = 0;
 	let theme: MutationObserver | undefined;
 	let refreshFrame = 0;
@@ -118,9 +54,8 @@ export function createPage(doc: Document): Page {
 		theme.observe(doc.body, options);
 		theme.observe(doc.head, { childList: true, subtree: true, characterData: true });
 	}
-	const scopes = new Map<Document | ShadowRoot, () => void>();
 
-	function release(scope: Document | ShadowRoot) {
+	function release(scope: Scope) {
 		scopes.get(scope)?.();
 		scopes.delete(scope);
 		scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((item) => item !== sheet);
@@ -137,54 +72,39 @@ export function createPage(doc: Document): Page {
 		frame = 0;
 		for (const node of painted.keys()) node.removeAttribute(attribute);
 		painted.clear();
-		tokens.clear();
 		sheet.replaceSync('');
 	}
 
 	function apply(tuning: Tuning) {
 		restore();
 		const pending = new Set<Element>();
+		const tokens = new Map<string, { id: string; users: number; css: string }>();
+		let nextToken = 0;
 		let accent: RGB | undefined;
 
-		function paint(root: Element) {
-			const read = colorReader();
-			if (root === doc.documentElement) accent = inferAccent(doc, read);
-			const elements = [root, ...root.querySelectorAll('*')];
-			const changes = [];
-			for (const element of elements) {
-				if (element.closest(media)) continue;
-				const container = element.parentNode;
-				const parent =
-					container instanceof ShadowRoot ? container.host : element.parentElement;
-				if (parent && !painted.has(parent)) continue;
-				const style = getComputedStyle(element);
-				const inherited = parent ? (painted.get(parent) ?? black) : black;
-				const { background, rule } = describe(
-					element,
-					style,
-					inherited,
-					tuning,
-					read,
-					accent
-				);
-				painted.set(element, background);
-				if (rule) changes.push({ element, rule });
-				const shadow = element.shadowRoot;
-				if (shadow) {
-					watch(shadow);
-					for (const child of shadow.querySelectorAll('*')) elements.push(child);
-				}
-			}
+		function unbind(node: Element) {
+			const old = painted.get(node);
+			if (!old) return;
+			const token = tokens.get(old.rule);
+			if (token) token.users--;
+			painted.delete(node);
+		}
 
-			for (const { element, rule } of changes) {
-				let token = tokens.get(rule);
-				if (!token) {
-					token = String(tokens.size + 1);
-					sheet.insertRule(`[${attribute}="${token}"]{${rule}}`, sheet.cssRules.length);
-					tokens.set(rule, token);
-				}
-				element.setAttribute(attribute, token);
+		function bind(element: Element, rule: string) {
+			if (!rule) {
+				element.removeAttribute(attribute);
+				return;
 			}
+			let token = tokens.get(rule);
+			if (!token) {
+				const id = String(++nextToken);
+				const css = `[${attribute}="${id}"]{${rule}}`;
+				sheet.insertRule(css, sheet.cssRules.length);
+				token = { id, users: 0, css };
+				tokens.set(rule, token);
+			}
+			token.users++;
+			element.setAttribute(attribute, token.id);
 		}
 
 		function clear(root: Element) {
@@ -195,8 +115,53 @@ export function createPage(doc: Document): Page {
 					for (const child of shadow.children) clear(child);
 				}
 				node.removeAttribute(attribute);
-				painted.delete(node);
+				unbind(node);
 			}
+		}
+
+		function update() {
+			const elements: Element[] = [];
+			for (const root of pending) {
+				if (!root.isConnected || root.ownerDocument !== doc) {
+					clear(root);
+					continue;
+				}
+				let parent = parentOf(root);
+				while (parent && !pending.has(parent)) parent = parentOf(parent);
+				if (parent) continue;
+				elements.push(root);
+				for (const child of root.querySelectorAll('*')) elements.push(child);
+			}
+			if (pending.has(doc.documentElement)) accent = inferAccent(doc, colorReader());
+			pending.clear();
+			const paint = createPainter(tuning, accent);
+			const changes: Element[] = [];
+			for (const element of elements) {
+				const parent = parentOf(element);
+				const inherited = parent ? painted.get(parent)?.background : black;
+				if (!inherited || media.has(element.localName)) {
+					if (painted.has(element)) {
+						unbind(element);
+						changes.push(element);
+					}
+					continue;
+				}
+				const result = paint(element, inherited);
+				if (painted.get(element)?.rule !== result.rule) {
+					unbind(element);
+					changes.push(element);
+				}
+				painted.set(element, result);
+				const shadow = element.shadowRoot;
+				if (shadow) {
+					if (!scopes.has(shadow)) watch(shadow);
+					for (const child of shadow.querySelectorAll('*')) elements.push(child);
+				}
+			}
+			for (const node of changes) bind(node, painted.get(node)?.rule ?? '');
+			for (const [rule, token] of tokens) if (!token.users) tokens.delete(rule);
+			if (tokens.size !== sheet.cssRules.length)
+				sheet.replaceSync([...tokens.values()].map((token) => token.css).join(''));
 		}
 
 		function flush() {
@@ -204,11 +169,7 @@ export function createPage(doc: Document): Page {
 			// Never sample our transformed colors as the next input palette.
 			sheet.disabled = true;
 			try {
-				for (const root of pending) {
-					clear(root);
-					if (root.isConnected) paint(root);
-				}
-				pending.clear();
+				update();
 				sheet.disabled = false;
 			} catch (error) {
 				restore();
@@ -241,10 +202,13 @@ export function createPage(doc: Document): Page {
 						pending.add(node.matches('style,link') ? doc.documentElement : node);
 				}
 			}
-			schedule();
+			// A frame callback queued after the site's own callback can expose unpainted rows.
+			if (!frame && pending.size && records.every((record) => record.addedNodes.length > 0))
+				flush();
+			else schedule();
 		}
 
-		function watch(scope: Document | ShadowRoot) {
+		function watch(scope: Scope) {
 			const observer = new MutationObserver(mutations);
 			const controller = new AbortController();
 			scopes.set(scope, () => {

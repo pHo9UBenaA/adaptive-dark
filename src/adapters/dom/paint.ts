@@ -1,0 +1,104 @@
+import { recolor, type RGB, type Tuning } from '../../domain/palette';
+import { blend, textOpacity } from '../../domain/theme';
+import { colorReader } from './colors';
+
+export type Backdrop = RGB | 'unknown' | 'isolated';
+export type Paint = { background: Backdrop; rule: string };
+
+const white: RGB = [255, 255, 255];
+export const black: RGB = [0, 0, 0];
+
+function boundary(element: Element, style: CSSStyleDeclaration, inherited: Backdrop) {
+	if (
+		inherited === 'isolated' ||
+		style.opacity !== '1' ||
+		style.mixBlendMode !== 'normal' ||
+		style.maskImage !== 'none'
+	)
+		return 'isolated';
+	if (style.backgroundImage !== 'none') return 'unknown';
+	if (
+		element.hasAttribute('style') &&
+		element instanceof HTMLElement &&
+		(element.style.getPropertyPriority('background-color') ||
+			element.style.getPropertyPriority('color'))
+	)
+		return 'unknown';
+	// Painting a transparent root stops the body image from covering the viewport.
+	const doc = element.ownerDocument;
+	if (
+		element === doc.documentElement &&
+		style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+		getComputedStyle(doc.body).backgroundImage !== 'none'
+	)
+		return 'unknown';
+	return undefined;
+}
+
+export function createPainter(tuning: Tuning, accent: RGB | undefined) {
+	const read = colorReader();
+	// A one-entry cache covers adjacent list rows without retaining pages of unique colors.
+	let previous: { parent: Backdrop; fill: string; ink: string; paint: Paint } | undefined;
+
+	return function paint(element: Element, inherited: Backdrop): Paint {
+		const style = getComputedStyle(element);
+		const root = element === element.ownerDocument.documentElement;
+		const page = root || element === element.ownerDocument.body;
+		const fill = style.backgroundColor;
+		const ink = style.color;
+		const source = read(fill) ?? (root ? { color: white, alpha: 1 } : undefined);
+		const blocked = boundary(element, style, inherited);
+		if (blocked || (inherited === 'unknown' && source?.alpha !== 1)) {
+			// A changed ancestor must not lighten inherited text over an untouched image.
+			const rule = typeof inherited === 'string' ? '' : `color:${ink}!important`;
+			return { background: blocked ?? inherited, rule };
+		}
+		const elevated = element.matches('dialog,[role=dialog],[popover]');
+		const bordered = style.borderStyle !== 'none';
+		const ordinary = !page && !bordered && !elevated;
+		if (
+			ordinary &&
+			previous?.parent === inherited &&
+			previous.fill === fill &&
+			previous.ink === ink
+		)
+			return previous.paint;
+
+		const base = typeof inherited === 'string' ? black : inherited;
+		const declarations: string[] = [];
+		const set = (property: string, color: RGB, alpha = 1) =>
+			declarations.push(`${property}:rgb(${color.join(' ')} / ${alpha})!important`);
+		let background = base;
+		if (source) {
+			const { color, alpha } = source;
+			let surface = recolor(color, page ? 'page' : 'surface', base, tuning);
+			if (elevated) surface = blend(white, surface, 0.06);
+			if (accent && !(page && tuning.oled) && Math.max(...color) - Math.min(...color) < 12)
+				surface = blend(accent, surface, (0.03 * tuning.saturation) / 100);
+			set('background-color', surface, alpha);
+			background = alpha === 1 ? surface : blend(surface, base, alpha);
+		}
+		const foreground = read(ink);
+		if (foreground) {
+			const text = recolor(foreground.color, 'text', background, tuning);
+			set('color', text, textOpacity(text, background, foreground.alpha));
+		}
+		if (bordered) {
+			for (const side of ['top', 'right', 'bottom', 'left']) {
+				const border = `border-${side}`;
+				if (style.getPropertyValue(`${border}-style`) === 'none') continue;
+				const paint = read(style.getPropertyValue(`${border}-color`));
+				if (paint)
+					set(
+						`${border}-color`,
+						recolor(paint.color, 'border', background, tuning),
+						paint.alpha
+					);
+			}
+		}
+		if (root) declarations.push('color-scheme:dark');
+		const result = { background, rule: declarations.join(';') };
+		if (ordinary) previous = { parent: inherited, fill, ink, paint: result };
+		return result;
+	};
+}

@@ -94,6 +94,54 @@ it('preserves transparency and image descendants and releases detached trees', a
 	await vi.waitFor(() => expect(container.getAttributeNames()).toEqual(['style']));
 });
 
+it('reclaims retired rules without dropping a shared survivor after repeated route changes', async () => {
+	const keep = document.createElement('section');
+	keep.style.background = 'white';
+	document.body.append(keep);
+	page.apply(defaults);
+	const sheet = document.adoptedStyleSheets.at(-1);
+	const initial = sheet?.cssRules.length;
+	for (let i = 0; i < 3; i++) {
+		const route = document.createElement('main');
+		route.style.backgroundColor = `rgb(10, ${i * 60}, 200)`;
+		const twin = document.createElement('section');
+		twin.style.background = 'white';
+		route.append(twin);
+		document.body.append(route);
+		await vi.waitFor(() =>
+			expect(getComputedStyle(twin).backgroundColor).toBe('rgb(29, 29, 29)')
+		);
+		route.remove();
+		await vi.waitFor(() => expect(sheet?.cssRules.length).toBe(initial));
+		expect(getComputedStyle(keep).backgroundColor).toBe('rgb(29, 29, 29)');
+	}
+});
+
+it('converts new rows before the next frame and unbinds rows moved under media', async () => {
+	page.apply(defaults);
+	const row = document.createElement('div');
+	row.style.background = 'white';
+	const video = document.createElement('video');
+	document.body.append(row, video);
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	expect(getComputedStyle(row).backgroundColor).toBe('rgb(29, 29, 29)');
+	video.append(row);
+	await vi.waitFor(() => expect(row.getAttributeNames()).toEqual(['style']));
+});
+
+it('batches sibling additions before binding any output rules', async () => {
+	page.apply(defaults);
+	const first = document.createElement('div');
+	const second = document.createElement('div');
+	const read = vi.spyOn(window, 'getComputedStyle');
+	const write = vi.spyOn(first, 'setAttribute');
+	document.body.append(first, second);
+	await vi.waitFor(() => expect(write).toHaveBeenCalled());
+	expect(read.mock.invocationCallOrder.at(-1)).toBeLessThan(
+		write.mock.invocationCallOrder[0] ?? 0
+	);
+});
+
 it('rolls back failed stylesheet updates', () => {
 	vi.spyOn(CSSStyleSheet.prototype, 'insertRule').mockImplementationOnce(() => {
 		throw new Error('blocked');
