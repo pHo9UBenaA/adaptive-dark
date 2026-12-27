@@ -16,6 +16,91 @@ async function grantedExtension() {
 	return startExtension(dir);
 }
 
+test('renders before deferred scripts finish, preserves motion and tracks opaque form styles', async () => {
+	const { context, worker } = await grantedExtension();
+	const deferred = Promise.withResolvers<void>();
+	try {
+		await expect
+			.poll(() => worker.evaluate(() => chrome.scripting.getRegisteredContentScripts()))
+			.toHaveLength(1);
+		const page = await context.newPage();
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.route('https://*.test/**', async (route) => {
+			const url = new URL(route.request().url());
+			if (url.pathname === '/hold.js') {
+				await deferred.promise;
+				return route.fulfill({ contentType: 'text/javascript', body: '' });
+			}
+			if (url.pathname === '/form.css')
+				return route.fulfill({
+					contentType: 'text/css',
+					body: 'article{background:white}article:has(:checked){background:red}',
+				});
+			if (url.pathname === '/form')
+				return route.fulfill({
+					contentType: 'text/html',
+					body: '<!doctype html><link rel="stylesheet" href="https://styles.test/form.css"><article><input type="checkbox"></article>',
+				});
+			return route.fulfill({
+				contentType: 'text/html',
+				body: `<!doctype html><style>
+				@keyframes pulse{from{background-color:white}to{background-color:red}}
+				article{animation:pulse 1s linear -.5s infinite paused}
+				section{position:relative;isolation:isolate;height:48px;color:black}
+				div,span{position:absolute;inset:0}div{background:white;pointer-events:none}
+			</style><script defer src="/hold.js"></script><article>Animated</article><section><div></div><span>Label</span></section>`,
+			});
+		});
+		await page.goto('https://granted.test/', { waitUntil: 'commit' });
+		const article = page.locator('article');
+		await expect(article).toHaveCSS('background-color', 'rgb(68, 15, 15)');
+		expect(
+			await page.evaluate(() =>
+				performance
+					.getEntriesByType('navigation')
+					.some(
+						(entry) =>
+							entry instanceof PerformanceNavigationTiming &&
+							entry.domContentLoadedEventStart === 0
+					)
+			)
+		).toBe(true);
+		deferred.resolve();
+		await page.waitForLoadState();
+		const backing = page.locator('div');
+		await expect(backing).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await expect(page.locator('span')).toHaveCSS('color', 'rgb(232, 232, 232)');
+		await backing.evaluate((node) => {
+			node.style.width = '50%';
+		});
+		await expect(page.locator('span')).toHaveCSS('color', 'rgb(0, 0, 0)');
+		await page.emulateMedia({ colorScheme: 'light' });
+		await expect(article).toHaveCSS('background-color', 'rgb(255, 128, 128)');
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.goto('https://granted.test/form');
+		expect(
+			await page.evaluate(() => {
+				try {
+					return document.styleSheets[0]?.cssRules.length;
+				} catch (error) {
+					if (error instanceof DOMException) return error.name;
+					throw error;
+				}
+			})
+		).toBe('SecurityError');
+		await expect(article).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await page.locator('input').evaluate((input) => {
+			if (input instanceof HTMLInputElement) input.checked = true;
+		});
+		await expect(article).toHaveCSS('background-color', 'rgb(106, 0, 0)');
+		await page.emulateMedia({ colorScheme: 'light' });
+		await expect(article).toHaveCSS('background-color', 'rgb(255, 0, 0)');
+	} finally {
+		deferred.resolve();
+		await context.close();
+	}
+});
+
 test('automatically darkens a CSS-only texture and restores the original pixels', async () => {
 	const { context, worker } = await grantedExtension();
 	try {
