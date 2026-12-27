@@ -2,6 +2,7 @@ import { luminance, recolor, type RGB, type Tuning } from '../../domain/palette'
 import { blend, textOpacity } from '../../domain/theme';
 import type { Page } from '../../ports/page';
 import { colorReader, inferAccent, type ColorReader } from './colors';
+import { watchStylesheets } from './stylesheets';
 
 const white: RGB = [255, 255, 255];
 const black: RGB = [0, 0, 0];
@@ -99,8 +100,12 @@ export function createPage(doc: Document): Page {
 	let frame = 0;
 	let theme: MutationObserver | undefined;
 	let refreshFrame = 0;
+	let refreshTheme: (() => void) | undefined;
+	let stopSheets: (() => void) | undefined;
 
 	function watchTheme(refresh: () => void) {
+		refreshTheme = refresh;
+		stopSheets ??= watchStylesheets(doc, () => [doc], sheet, refresh);
 		theme = new MutationObserver(() => {
 			cancelAnimationFrame(refreshFrame);
 			refreshFrame = requestAnimationFrame(refresh);
@@ -122,6 +127,9 @@ export function createPage(doc: Document): Page {
 	}
 
 	function restore() {
+		stopSheets?.();
+		stopSheets = undefined;
+		refreshTheme = undefined;
 		theme?.disconnect();
 		cancelAnimationFrame(refreshFrame);
 		for (const scope of scopes.keys()) release(scope);
@@ -276,6 +284,20 @@ export function createPage(doc: Document): Page {
 		watch(doc);
 		pending.add(doc.documentElement);
 		flush();
+		try {
+			stopSheets = watchStylesheets(
+				doc,
+				() => scopes.keys(),
+				sheet,
+				() => {
+					if (refreshTheme) refreshTheme();
+					else apply(tuning);
+				}
+			);
+		} catch (error) {
+			restore();
+			throw error;
+		}
 	}
 
 	return {
