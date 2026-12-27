@@ -2,19 +2,19 @@
 
 The adapter now traverses uncertain backgrounds, resumes conversion on independent surfaces and reuses equivalent output. [Browser tests](../../test/browser/backdrop.test.ts) cover inherited text, opaque cards, opacity groups and page tiles. [Cascade tests](../../test/browser/paint.test.ts) cover loss of either side of a color pair. [Packaged tests](../../test/e2e/injection.spec.ts) cover a CSSOM edit with no mutation record, print, deactivation and image requests.
 
-## Pattern eligibility and the reported site
+## Pattern eligibility
 
-At `ea31136`, only an existing matching DOM image could qualify. The public e-typing gutters stayed bright. The [revised policy](0006-image-access.md) allows the [tile reader](../../src/adapters/dom/pattern.ts) to inspect eligible CSS-only images. Simple light CSS gradients follow a [separate path](../../src/adapters/dom/gradient.ts) that preserves stop positions without a request.
+At `ea31136`, only an existing matching DOM image could qualify. Page gutters with a CSS-only texture stayed bright. The [revised policy](0006-image-access.md) allows the [tile reader](../../src/adapters/dom/pattern.ts) to inspect eligible CSS-only images. Simple light CSS gradients follow a [separate path](../../src/adapters/dom/gradient.ts) that preserves stop positions without a request.
 
-At `7d19400`, signed-out `/member/` redirected to the public home page. With the packaged script in headless Chromium 161 and a temporary test grant, screenshot samples at x = 10 changed as follows:
+At `7d19400`, an exploratory check combined a repeating body texture with a thin header separator. With the packaged script in headless Chromium 161 and a temporary test grant, screenshot samples at x = 10 changed as follows:
 
 | Area         | y        | Off       | On        | Off again |
 | ------------ | -------- | --------- | --------- | --------- |
 | Header       | 50       | `#ffffff` | `#1c2223` | `#ffffff` |
-| Member bar   | 175      | `#d9f4fd` | `#122126` | `#d9f4fd` |
+| Toolbar      | 175      | `#d9f4fd` | `#122126` | `#d9f4fd` |
 | Page gutters | 310, 500 | `#f8f8f8` | `#0f1315` | `#f8f8f8` |
 
-The browser observed analysis requests for `bg.png` and `header_bg.gif`. Request events do not establish whether both responses required network transfers. The first heading retained its bounds. The signed-in page remains unverified.
+The browser observed analysis requests for the PNG texture and GIF separator. Request events do not establish whether both responses required network transfers. The first heading retained its bounds.
 
 ## Repeated rows
 
@@ -41,7 +41,7 @@ On a visible static page with 100 rows and two CSS rules, CDP `Performance.getMe
 - **CSSOM latency:** in Chrome 159, change the last rule's background to red immediately after applying the adapter and sample every 50 ms. After 10,000 unused rules, the first observation of `#6a0000` went from about 5.64 s to 0.58 s when unfinished slices resumed after 16 ms rather than 400 ms. This is one exploratory run each, not a timing guarantee.
 - **Transitions:** a 120 ms transition from white to red produced `#373737` after an incremental update but `#6a0000` on a fresh pass. Reading the last transition keyframe produced `#6a0000` on both paths and restored red when disabled.
 - **Startup:** capture a headless Chromium 161 screencast from navigation on a local fixture. The flat page showed a white sample followed by dark at about 17 ms on both builds. With an 80 ms delayed tile, the revised card was dark at about 17 ms, the gutter at about 83 ms. A light interval remains while the tile is unknown. These sampled frames cannot establish a flash-free first paint.
-- **Other pages:** in an Off → On → Off run, the background at (10, 310) on `example.com` went from `#eeeeee` to `#111111` and back; on the IANA example-domains help page it went from white to `#0f0f0f` and back. Neither run showed an image analysis fetch. These are spot checks, not whole-page equivalence.
+- **Other pages:** in an Off → On → Off run, the background at (10, 310) on a page with a transparent body went from `#eeeeee` to `#111111` and back; on a page with an opaque body it went from white to `#0f0f0f` and back. Neither run showed an image analysis fetch. These are spot checks, not whole-page equivalence.
 
 ## Remaining limits
 

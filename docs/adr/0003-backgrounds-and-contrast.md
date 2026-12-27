@@ -1,6 +1,6 @@
 # 0003 · Separate background confidence from traversal
 
-Status: Accepted. See [pattern eligibility](implementation-results.md#pattern-eligibility-and-the-reported-site) for the implemented subset.
+Status: Accepted. See [pattern eligibility](implementation-results.md#pattern-eligibility) for the implemented subset.
 
 ## Decision
 

@@ -6,7 +6,7 @@ Status: Accepted. See [implementation results](implementation-results.md) for va
 
 The original DOM adapter skipped a node with a background image and any node whose parent was not painted. A single pattern on `body` can therefore exclude an entire document. Removing both checks would expose another failure: lightened text over an unchanged white image.
 
-Reconsider the conversion unit and the evidence needed to change a color together. Compare a rule-first design with an improved element-based design. Do not require intermediate releases or compatibility with the current traversal. Keep the engine independent of site-specific rules and third-party conversion engines. An e-typing exception would leave the same failure on every other patterned page.
+Reconsider the conversion unit and the evidence needed to change a color together. Compare a rule-first design with an improved element-based design. Do not require intermediate releases or compatibility with the current traversal. Keep the engine independent of site-specific rules and third-party conversion engines.
 
 ## Requirements for comparing designs
 
@@ -24,4 +24,4 @@ Reconsider the conversion unit and the evidence needed to change a color togethe
 
 The current adapter is a baseline, not the specification. Keep palette decisions pure and browser access in adapters as described in [Development](../development.md#boundaries). Do not require a new module for every concern. Closed shadow internals, frame injection and rewriting media pixels are outside this comparison.
 
-Use controlled fixtures for acceptance and live sites for exploratory checks. The [browser findings](browser-findings.md) cover only the public e-typing page. They do not establish behavior in a signed-in session.
+Use controlled fixtures for acceptance and live sites for exploratory checks. Record the [rendering conditions](browser-findings.md#backgrounds) rather than the identities of sites used for exploration.

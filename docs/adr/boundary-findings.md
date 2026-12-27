@@ -23,7 +23,7 @@ With the extension absent, render a 204 × 204 viewport, transparent root, margi
 
 Values are distinct red-channel bytes per sampled region. Both versions made one image request in total. Painting the root stopped [body background propagation](https://www.w3.org/TR/css-backgrounds-3/#body-background). Testing only the element box would have missed this.
 
-On the signed-out public home page in Chrome 159.0.8154.113, the same body-only change took both sampled gutter pixels from `#f8f8f8` to `#1f1f1f` and back. The navigation sample stayed `#d9f4fd`. One tile request was observed. This tests the treatment, not automatic eligibility, full-page legibility or authenticated content.
+On a page with a CSS-only texture in Chrome 159.0.8154.113, the same body-only change took both sampled gutter pixels from `#f8f8f8` to `#1f1f1f` and back. The navigation sample stayed `#d9f4fd`. One tile request was observed. This tests the treatment, not automatic eligibility, or full-page legibility.
 
 ## Stale author changes
 

@@ -19,6 +19,6 @@ Distinguish two treatments:
 
 ## Tradeoffs
 
-A blanket blend can damage photographs. Restricting analysis to already-present image elements misses CSS-only textures. A cache-only fetch would leave cold loads unresolved. Bounded same-origin access recovers the [reference case](implementation-results.md#pattern-eligibility-and-the-reported-site) at the cost of possible extra requests and a light interval while analysis is pending. See [Privacy](../privacy.md) and the [browser](../../test/browser/texture.test.ts) and [ZIP](../../test/e2e/injection.spec.ts) tests.
+A blanket blend can damage photographs. Restricting analysis to already-present image elements misses CSS-only textures. A cache-only fetch would leave cold loads unresolved. Bounded same-origin access recovers the [CSS-only texture](implementation-results.md#pattern-eligibility) at the cost of possible extra requests and a light interval while analysis is pending. See [Privacy](../privacy.md) and the [browser](../../test/browser/texture.test.ts) and [ZIP](../../test/e2e/injection.spec.ts) tests.
 
 This is not semantic image recognition. An opaque low-contrast grayscale logo can resemble a texture. The limits also exclude some real decorations. Same-URL content changes can outlive an in-memory decision; reload to start a new document.

@@ -19,7 +19,7 @@ Two `.label` nodes using `color: var(--ink)` resolved to different colors for wh
 
 ## Backgrounds
 
-Signed out, `https://www.e-typing.ne.jp/member/` redirected to the public home page. All six sheets were readable (284 top-level rules). `body` used `/images/common/bg.png`. Loading that URL into an image and reading a same-origin canvas yielded 7,514 opaque white pixels and 2,890 opaque `#f8f8f8` pixels in a 102 × 102 tile.
+A page used a same-origin repeating PNG on `body` without a corresponding image element. Loading the texture separately and reading a canvas yielded 7,514 opaque white pixels and 2,890 opaque `#f8f8f8` pixels in a 102 × 102 tile.
 
 With CDP `Emulation.setAutoDarkModeOverride`, screenshot pixels at (10, 175) changed from `#d9f4fd` to `#132a31`; the body at (10, 310) and (10, 500) stayed `#f8f8f8`. These coordinates describe one run, not stable assertions. Chromium [classifies images by geometry](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/paint/paint_auto_dark_mode.cc) and can apply [paint or raster filters](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/platform/graphics/dark_mode_filter.cc). This does not identify which branch ran on that page.
 
