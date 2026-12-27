@@ -4,6 +4,7 @@ import type { Page } from '../../ports/page';
 import { colorReader, inferAccent } from './colors';
 import { black, createPainter, type Paint } from './paint';
 import { createPatternReader } from './pattern';
+import { createSampler } from './sampling';
 import { dependencies, watchStylesheets } from './stylesheets';
 import { transitionTargets } from './transitions';
 
@@ -94,6 +95,7 @@ export function createPage(doc: Document): Page {
 			schedule();
 		});
 		const tokens = new Map<string, { id: string; users: number; css: string }>();
+		let sampler: ReturnType<typeof createSampler> | undefined;
 		let verifyPairs = false;
 		let generated = false;
 		let containers = false;
@@ -132,6 +134,7 @@ export function createPage(doc: Document): Page {
 					release(shadow);
 					for (const child of shadow.children) clear(child);
 				}
+				sampler?.forget(node);
 				sizes?.unobserve(node);
 				node.removeAttribute(attribute);
 				unbind(node);
@@ -153,6 +156,7 @@ export function createPage(doc: Document): Page {
 			}
 			if (pending.has(doc.documentElement)) {
 				accent = inferAccent(doc, colorReader());
+				sampler = undefined;
 				verifyPairs = false;
 				generated = false;
 				containers = false;
@@ -178,6 +182,7 @@ export function createPage(doc: Document): Page {
 					});
 					sizes.observe(element);
 				} else sizes?.unobserve(element);
+				sampler?.record(element);
 				const result = paint(element, inherited, protectedPairs?.has(element), generated);
 				if (painted.get(element)?.rule !== result.rule) {
 					unbind(element);
@@ -303,6 +308,7 @@ export function createPage(doc: Document): Page {
 				},
 				rescan() {
 					const hints = dependencies(scope, sheet);
+					if (hints.opaque) sampler ??= createSampler(attribute, parentOf);
 					verifyPairs ||= hints.verifyPairs;
 					generated ||= hints.generated;
 					containers ||= hints.containers;
@@ -347,7 +353,8 @@ export function createPage(doc: Document): Page {
 				() => {
 					if (refreshTheme) refreshTheme();
 					else apply(tuning);
-				}
+				},
+				() => sampler?.changed() ?? false
 			);
 		} catch (error) {
 			restore();

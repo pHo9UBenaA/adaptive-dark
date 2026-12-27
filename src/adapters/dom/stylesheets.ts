@@ -34,6 +34,7 @@ export function dependencies(scope: Scope, output: CSSStyleSheet) {
 		'aria-selected',
 		'aria-pressed',
 	]);
+	let opaque = false;
 	let verifyPairs = false;
 	let relational = false;
 	let relatedInteraction = false;
@@ -62,13 +63,14 @@ export function dependencies(scope: Scope, output: CSSStyleSheet) {
 	}
 	for (const { entries } of sources(scope, output)) {
 		if (entries) visit(entries);
-		else verifyPairs = true;
+		else opaque = true;
 	}
 	return {
 		attributes: [...attributes],
-		verifyPairs,
-		relational,
-		relatedInteraction,
+		opaque,
+		verifyPairs: opaque || verifyPairs,
+		relational: opaque || relational,
+		relatedInteraction: opaque || relatedInteraction,
 		containers,
 		generated,
 	};
@@ -92,7 +94,8 @@ export function watchStylesheets(
 	doc: Document,
 	scopes: () => Iterable<Scope>,
 	output: CSSStyleSheet,
-	refresh: () => void
+	refresh: () => void,
+	changed?: () => boolean
 ) {
 	const controller = new AbortController();
 	const options = { signal: controller.signal };
@@ -118,7 +121,7 @@ export function watchStylesheets(
 		while (!frame) {
 			const next = scan.next();
 			if (next.done) {
-				if (cursor !== snapshot.length) invalidate();
+				if (cursor !== snapshot.length || changed?.()) invalidate();
 				cursor = 0;
 				scan = inputs(scopes(), output);
 				break;

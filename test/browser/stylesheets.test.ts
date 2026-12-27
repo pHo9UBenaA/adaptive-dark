@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createPage } from '../../src/adapters/dom/page';
+import { createSampler } from '../../src/adapters/dom/sampling';
 import { dependencies } from '../../src/adapters/dom/stylesheets';
 import { defaults } from '../../src/domain/palette';
 
@@ -44,6 +45,7 @@ it('enables only the observation needed by the author selectors in each scope', 
 		])
 	);
 	expect(flags).toEqual({
+		opaque: false,
 		verifyPairs: false,
 		relational: false,
 		relatedInteraction: false,
@@ -239,6 +241,62 @@ it('rolls back on unexpected author stylesheet read errors', () => {
 	expect(() => page.apply(defaults)).toThrow('failed read');
 	expect(color()).toBe('rgb(255, 255, 255)');
 	expect(document.adoptedStyleSheets).toEqual([...original, sheet]);
+});
+
+it('rotates bounded samples, skips removed and hidden nodes and restores markers after a read failure', () => {
+	const sample = createSampler('data-test-output', (node) => node.parentElement);
+	const nodes = Array.from({ length: 15 }, () => document.createElement('div'));
+	document.body.append(...nodes);
+	for (const node of nodes) {
+		node.textContent = 'sample';
+		sample.record(node);
+		node.dataset.testOutput = 'row';
+	}
+	const removed = nodes[0],
+		hidden = nodes[1],
+		last = nodes[14];
+	if (!removed || !hidden || !last) throw new Error('missing rows');
+	sample.forget(removed);
+	removed.style.color = 'red';
+	hidden.style.cssText = 'display:none;color:blue';
+	last.style.color = 'green';
+	expect(sample.changed()).toBe(false);
+	expect(sample.changed()).toBe(true);
+	vi.spyOn(window, 'getComputedStyle').mockImplementationOnce(() => {
+		throw new Error('read failed');
+	});
+	expect(sample.changed).toThrow('read failed');
+	for (const node of nodes) expect(node.dataset.testOutput).toBe('row');
+});
+
+it('tracks silent form state and unlisted attributes behind opaque rules, then stops on restore', () => {
+	vi.useFakeTimers();
+	const input = document.createElement('input');
+	input.type = 'checkbox';
+	const sheet = authorSheet();
+	box.append(input);
+	sheet.replaceSync(
+		'article{background:white}article:has(:checked),article[notice]{background:red}'
+	);
+	vi.spyOn(sheet, 'cssRules', 'get').mockImplementation(() => {
+		throw new DOMException('unreadable', 'SecurityError');
+	});
+	page.apply(defaults);
+	expect(color()).toBe('rgb(29, 29, 29)');
+	input.checked = true;
+	vi.advanceTimersByTime(900);
+	expect(color()).toBe('rgb(106, 0, 0)');
+	input.checked = false;
+	box.dispatchEvent(new Event('pointerover', { bubbles: true }));
+	vi.advanceTimersByTime(30);
+	expect(color()).toBe('rgb(29, 29, 29)');
+	box.setAttribute('notice', '');
+	vi.advanceTimersByTime(900);
+	expect(color()).toBe('rgb(106, 0, 0)');
+	page.restore();
+	box.removeAttribute('notice');
+	vi.advanceTimersByTime(900);
+	expect(color()).toBe('rgb(255, 255, 255)');
 });
 
 it('tolerates opaque sheets and notices edits to an open shadow stylesheet', () => {
