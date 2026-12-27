@@ -7,14 +7,21 @@ function signature(node: Element) {
 // changed an inherited value. Suspend only the sampled paths, never the sheet.
 export function createSampler(attribute: string, parentOf: (node: Element) => Element | null) {
 	const sources = new Map<Element, string>();
-	let cursor = sources.keys();
+	const candidates = new Set<Element>();
+	let cursor = candidates.values();
+	const visibility = new IntersectionObserver((entries) => {
+		for (const { target, isIntersecting } of entries) {
+			if (isIntersecting && sources.has(target)) candidates.add(target);
+			else candidates.delete(target);
+		}
+	});
 
 	function changed() {
 		const batch: Element[] = [];
 		for (let i = 0; i < 12; i++) {
 			const next = cursor.next();
 			if (next.done) {
-				cursor = sources.keys();
+				cursor = candidates.values();
 				break;
 			}
 			const node = next.value;
@@ -43,10 +50,20 @@ export function createSampler(attribute: string, parentOf: (node: Element) => El
 	return {
 		changed,
 		record(node: Element) {
+			if (!sources.has(node)) {
+				// The first intersection notification can arrive after our first poll.
+				candidates.add(node);
+				visibility.observe(node);
+			}
 			sources.set(node, signature(node));
 		},
 		forget(node: Element) {
+			visibility.unobserve(node);
+			candidates.delete(node);
 			sources.delete(node);
+		},
+		stop() {
+			visibility.disconnect();
 		},
 	};
 }

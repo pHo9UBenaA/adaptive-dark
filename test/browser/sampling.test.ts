@@ -44,6 +44,35 @@ it('waits for a visible box, including at the viewport boundaries', () => {
 	expect(sampler.changed()).toBe(true);
 });
 
+it('does not spend the visible budget walking long offscreen lists', async () => {
+	const sampler = createSampler('data-output', (node) => node.parentElement);
+	const row = document.createElement('div');
+	row.textContent = 'visible';
+	const below = document.createElement('section');
+	below.style.cssText = 'position:absolute;top:200vh';
+	for (let i = 0; i < 50; i++) {
+		const item = document.createElement('div');
+		item.textContent = 'offscreen';
+		below.append(item);
+	}
+	document.body.append(row, below);
+	for (const item of below.children) sampler.record(item);
+	sampler.record(row);
+	const settle = () =>
+		new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	await settle();
+	row.style.color = 'red';
+	expect(sampler.changed()).toBe(true);
+	row.style.color = '';
+	below.style.top = '0';
+	const first = below.firstElementChild;
+	if (!(first instanceof HTMLElement)) throw new Error('Expected offscreen item');
+	first.style.color = 'blue';
+	await settle();
+	expect(sampler.changed()).toBe(true);
+	sampler.stop();
+});
+
 it('checks at most twelve entries before yielding and resumes at the next one', () => {
 	const sampler = createSampler('data-output', (node) => node.parentElement);
 	for (let i = 0; i < 13; i++) {

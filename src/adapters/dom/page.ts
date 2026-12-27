@@ -40,6 +40,7 @@ export function createPage(doc: Document): Page {
 	const keyframes = animationSheet();
 	const painted = new Map<Element, Paint>();
 	const scopes = new Map<Scope, { stop: () => void; rescan: () => void }>();
+	let sampler: ReturnType<typeof createSampler> | undefined;
 	let sizes: ResizeObserver | undefined;
 	let frame = 0;
 	let theme: MutationObserver | undefined;
@@ -77,6 +78,8 @@ export function createPage(doc: Document): Page {
 	}
 
 	function resetOutput() {
+		sampler?.stop();
+		sampler = undefined;
 		sizes?.disconnect();
 		sizes = undefined;
 		stopSheets?.();
@@ -106,7 +109,6 @@ export function createPage(doc: Document): Page {
 			schedule();
 		});
 		const tokens = new Map<string, { id: string; users: number; css: string }>();
-		let sampler: ReturnType<typeof createSampler> | undefined;
 		let verifyPairs = false;
 		let generated = false;
 		let containers = false;
@@ -178,6 +180,7 @@ export function createPage(doc: Document): Page {
 			}
 			if (pending.has(doc.documentElement)) {
 				accent = inferAccent(doc, colorReader());
+				sampler?.stop();
 				sampler = undefined;
 				verifyPairs = false;
 				generated = false;
