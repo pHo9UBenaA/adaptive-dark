@@ -1,5 +1,5 @@
 import { luminance, recolor, type RGB, type Tuning } from '../../domain/palette';
-import { blend } from '../../domain/theme';
+import { blend, textOpacity } from '../../domain/theme';
 import type { Page } from '../../ports/page';
 import { colorReader, inferAccent, type ColorReader } from './colors';
 
@@ -74,8 +74,10 @@ function describe(
 	}
 
 	const foreground = read(style.color);
-	if (foreground)
-		set('color', recolor(foreground.color, 'text', background, tuning), foreground.alpha);
+	if (foreground) {
+		const text = recolor(foreground.color, 'text', background, tuning);
+		set('color', text, textOpacity(text, background, foreground.alpha));
+	}
 
 	for (const side of ['top', 'right', 'bottom', 'left']) {
 		const border = `border-${side}`;

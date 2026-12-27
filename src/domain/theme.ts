@@ -1,4 +1,13 @@
-import type { RGB } from './palette';
+import { contrast, meetsContrast, type RGB } from './palette';
+
+export function textOpacity(text: RGB, background: RGB, alpha: number) {
+	if (alpha === 0) return 0;
+	for (let opacity = alpha; opacity < 1; opacity += 0.05) {
+		if (meetsContrast(contrast(blend(text, background, opacity), background), 'text'))
+			return opacity;
+	}
+	return 1;
+}
 
 export function accent(samples: readonly RGB[]): RGB | undefined {
 	const counts = new Map<string, { color: RGB; count: number }>();

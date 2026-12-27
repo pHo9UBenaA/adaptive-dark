@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { colorReader } from '../../src/adapters/dom/colors';
 import { createPage } from '../../src/adapters/dom/page';
 import { defaults } from '../../src/domain/palette';
 
@@ -19,6 +20,27 @@ afterEach(() => {
 	document.body.replaceChildren();
 	document.body.removeAttribute('style');
 	document.documentElement.removeAttribute('style');
+});
+
+it('corrects low-contrast text after alpha compositing without revealing hidden text', () => {
+	const faded = card(document.body);
+	faded.style.color = 'rgba(0, 0, 0, .25)';
+	const visible = card(document.body);
+	visible.style.color = 'rgba(0, 0, 0, .8)';
+	const hidden = card(document.body);
+	hidden.style.color = 'transparent';
+	page.apply(defaults);
+	const ink = colorReader()(getComputedStyle(faded).color);
+	if (!ink) throw new Error('Missing foreground');
+	const {
+		color: [red],
+		alpha,
+	} = ink;
+	// Against #1d1d1d, #838383 is below 4.5:1 and #848484 is above.
+	expect(Math.round(red * alpha + 29 * (1 - alpha))).toBeGreaterThanOrEqual(132);
+	expect(alpha).toBeLessThan(1);
+	expect(getComputedStyle(visible).color).toMatch(/, 0.8\)$/);
+	expect(getComputedStyle(hidden).color).toBe('rgba(0, 0, 0, 0)');
 });
 
 it('keeps the body canvas and text intact while converting independent cards', async () => {
