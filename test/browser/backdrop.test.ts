@@ -1,0 +1,79 @@
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { createPage } from '../../src/adapters/dom/page';
+import { defaults } from '../../src/domain/palette';
+
+const page = createPage(document);
+const white = 'rgb(255, 255, 255)';
+const dark = 'rgb(29, 29, 29)';
+
+function card(parent: ParentNode) {
+	const article = document.createElement('article');
+	article.style.background = 'white';
+	parent.append(article);
+	return article;
+}
+
+afterEach(() => {
+	page.restore();
+	document.body.replaceChildren();
+	document.body.removeAttribute('style');
+	document.documentElement.removeAttribute('style');
+});
+
+it('keeps the body canvas and text intact while converting independent cards', async () => {
+	document.body.style.cssText = 'background:linear-gradient(white, ivory);color:navy';
+	const wrapper = document.createElement('main');
+	wrapper.style.backgroundColor = 'rgba(255,255,255,.5)';
+	document.body.append(wrapper);
+	const first = card(wrapper);
+	const root = document.documentElement;
+	const original = getComputedStyle(root).backgroundColor;
+	page.apply(defaults);
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+	expect(getComputedStyle(first).color).not.toBe('rgb(0, 0, 128)');
+	expect(getComputedStyle(wrapper).color).toBe('rgb(0, 0, 128)');
+	expect(getComputedStyle(wrapper).backgroundColor).toBe('rgba(255, 255, 255, 0.5)');
+	expect(getComputedStyle(root).backgroundColor).toBe(original);
+	const late = card(wrapper);
+	await vi.waitFor(() => expect(getComputedStyle(late).backgroundColor).toBe(dark));
+	document.body.style.background = 'white';
+	await vi.waitFor(() => expect(getComputedStyle(wrapper).color).not.toBe('rgb(0, 0, 128)'));
+	page.restore();
+	expect(getComputedStyle(first).backgroundColor).toBe(white);
+	expect(getComputedStyle(document.body).backgroundColor).toBe(white);
+});
+
+it('protects inherited text over images and revisits shadow descendants on detach', async () => {
+	document.body.style.cssText = 'color:black;background:white';
+	const hero = document.createElement('section');
+	hero.style.background = 'url("data:,") white';
+	const label = document.createElement('span');
+	hero.append(label);
+	const host = document.createElement('div');
+	hero.append(host);
+	const shadow = host.attachShadow({ mode: 'open' });
+	const first = card(shadow);
+	document.body.append(hero);
+	page.apply(defaults);
+	expect(getComputedStyle(document.body).color).not.toBe('rgb(0, 0, 0)');
+	expect(getComputedStyle(label).color).toBe('rgb(0, 0, 0)');
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+	hero.remove();
+	await vi.waitFor(() => expect(shadow.adoptedStyleSheets).toHaveLength(0));
+	expect(first.getAttributeNames()).toEqual(['style']);
+});
+
+it('does not separate text from a priority-locked surface or translucent group', () => {
+	const locked = card(document.body);
+	locked.style.setProperty('background-color', 'white', 'important');
+	const group = card(document.body);
+	group.style.opacity = '.5';
+	const nested = card(group);
+	const before = [locked, group, nested].map((element) => getComputedStyle(element).color);
+	page.apply(defaults);
+	for (const [i, element] of [locked, group, nested].entries()) {
+		expect(getComputedStyle(element).backgroundColor).toBe(white);
+		expect(getComputedStyle(element).color).toBe(before[i]);
+	}
+});

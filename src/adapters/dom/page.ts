@@ -8,10 +8,42 @@ const black: RGB = [0, 0, 0];
 
 const media = 'img,video,canvas,svg,iframe,object,embed,picture,script,style,link,meta,head';
 
+type Backdrop = RGB | 'unknown' | 'isolated';
+
+function boundary(
+	element: Element,
+	style: CSSStyleDeclaration,
+	inherited: Backdrop
+): Backdrop | undefined {
+	if (
+		inherited === 'isolated' ||
+		style.opacity !== '1' ||
+		style.mixBlendMode !== 'normal' ||
+		style.maskImage !== 'none'
+	)
+		return 'isolated';
+	if (style.backgroundImage !== 'none') return 'unknown';
+	if (
+		element instanceof HTMLElement &&
+		(element.style.getPropertyPriority('background-color') ||
+			element.style.getPropertyPriority('color'))
+	)
+		return 'unknown';
+	// Painting a transparent root stops the body image from covering the viewport.
+	const doc = element.ownerDocument;
+	if (
+		element === doc.documentElement &&
+		style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+		getComputedStyle(doc.body).backgroundImage !== 'none'
+	)
+		return 'unknown';
+	return undefined;
+}
+
 function describe(
 	element: Element,
 	style: CSSStyleDeclaration,
-	inherited: RGB,
+	inherited: Backdrop,
 	tuning: Tuning,
 	read: ColorReader,
 	accent: RGB | undefined
@@ -19,19 +51,26 @@ function describe(
 	const root = element === element.ownerDocument.documentElement;
 	const page = root || element === element.ownerDocument.body;
 	const source = read(style.backgroundColor) ?? (root ? { color: white, alpha: 1 } : undefined);
+	const blocked = boundary(element, style, inherited);
+	if (blocked || (inherited === 'unknown' && source?.alpha !== 1)) {
+		// A changed ancestor must not lighten inherited text over an untouched image.
+		const rule = typeof inherited === 'string' ? '' : `color:${style.color}!important`;
+		return { background: blocked ?? inherited, rule };
+	}
+	const base = typeof inherited === 'string' ? black : inherited;
 	const declarations: string[] = [];
 	const set = (property: string, color: RGB, alpha = 1) =>
 		declarations.push(`${property}:rgb(${color.join(' ')} / ${alpha})!important`);
-	let background = inherited;
+	let background = base;
 	if (source) {
 		const { color, alpha } = source;
-		let surface = recolor(color, page ? 'page' : 'surface', inherited, tuning);
+		let surface = recolor(color, page ? 'page' : 'surface', base, tuning);
 		if (element.matches('dialog,[role=dialog],[popover]'))
 			surface = blend(white, surface, 0.06);
 		if (accent && !(page && tuning.oled) && Math.max(...color) - Math.min(...color) < 12)
 			surface = blend(accent, surface, (0.03 * tuning.saturation) / 100);
 		set('background-color', surface, alpha);
-		background = blend(surface, inherited, alpha);
+		background = alpha === 1 ? surface : blend(surface, base, alpha);
 	}
 
 	const foreground = read(style.color);
@@ -53,7 +92,7 @@ function describe(
 export function createPage(doc: Document): Page {
 	const attribute = `data-ad-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`;
 	const sheet = new CSSStyleSheet({ media: 'screen' });
-	const painted = new Map<Element, RGB>();
+	const painted = new Map<Element, Backdrop>();
 	const tokens = new Map<string, string>();
 	let frame = 0;
 	let theme: MutationObserver | undefined;
@@ -109,7 +148,6 @@ export function createPage(doc: Document): Page {
 					container instanceof ShadowRoot ? container.host : element.parentElement;
 				if (parent && !painted.has(parent)) continue;
 				const style = getComputedStyle(element);
-				if (style.backgroundImage !== 'none') continue;
 				const inherited = parent ? (painted.get(parent) ?? black) : black;
 				const { background, rule } = describe(
 					element,
@@ -120,7 +158,7 @@ export function createPage(doc: Document): Page {
 					accent
 				);
 				painted.set(element, background);
-				changes.push({ element, rule });
+				if (rule) changes.push({ element, rule });
 				const shadow = element.shadowRoot;
 				if (shadow) {
 					watch(shadow);
@@ -140,7 +178,7 @@ export function createPage(doc: Document): Page {
 		}
 
 		function clear(root: Element) {
-			for (const node of [root, ...root.querySelectorAll(`[${attribute}]`)]) {
+			for (const node of [root, ...root.querySelectorAll('*')]) {
 				const shadow = node.shadowRoot;
 				if (shadow && scopes.has(shadow)) {
 					release(shadow);
@@ -187,7 +225,7 @@ export function createPage(doc: Document): Page {
 			for (const record of records) {
 				if (record.target instanceof HTMLStyleElement) pending.add(doc.documentElement);
 				else if (record.type === 'attributes' && record.target instanceof Element)
-					pending.add(record.target);
+					pending.add(record.target === doc.body ? doc.documentElement : record.target);
 				for (const node of [...record.addedNodes, ...record.removedNodes]) {
 					if (node instanceof Element)
 						pending.add(node.matches('style,link') ? doc.documentElement : node);
