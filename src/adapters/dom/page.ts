@@ -65,6 +65,10 @@ export function createPage(doc: Document): Page {
 
 	function restore() {
 		patterns.stop();
+		resetOutput();
+	}
+
+	function resetOutput() {
 		stopSheets?.();
 		stopSheets = undefined;
 		refreshTheme = undefined;
@@ -79,8 +83,12 @@ export function createPage(doc: Document): Page {
 	}
 
 	function apply(tuning: Tuning) {
-		restore();
+		resetOutput();
 		const pending = new Set<Element>();
+		patterns.onReady(() => {
+			pending.add(doc.documentElement);
+			schedule();
+		});
 		const tokens = new Map<string, { id: string; users: number; css: string }>();
 		let verifyPairs = false;
 		let nextToken = 0;
@@ -141,12 +149,7 @@ export function createPage(doc: Document): Page {
 				verifyPairs = [...scopes.keys()].some((scope) => needsPairCheck(scope, sheet));
 			}
 			pending.clear();
-			const paint = createPainter(tuning, accent, (style) =>
-				patterns.read(style, () => {
-					pending.add(doc.documentElement);
-					schedule();
-				})
-			);
+			const paint = createPainter(tuning, accent, patterns.read);
 			const changes: Element[] = [];
 			for (const element of elements) {
 				const parent = parentOf(element);

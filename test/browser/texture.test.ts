@@ -40,6 +40,7 @@ it('only requests eligible same-origin page patterns and reuses decoded decision
 	}
 	document.body.style.background = 'url(/paper.png?revision=3)';
 	page.apply(defaults);
+	page.apply(defaults);
 	await vi.waitFor(() => expect(blend()).toBe('multiply'));
 	page.apply({ ...defaults, oled: true });
 	expect(blend()).toBe('multiply');

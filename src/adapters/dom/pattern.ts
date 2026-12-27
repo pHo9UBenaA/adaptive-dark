@@ -84,13 +84,14 @@ async function inspect(url: string, signal: AbortSignal) {
 export function createPatternReader(doc: Document) {
 	let cached: { url: string; light: boolean } | undefined;
 	let active: AbortController | undefined;
+	let notify: (() => void) | undefined;
 
 	function cancel() {
 		active?.abort();
 		active = undefined;
 	}
 
-	function read(style: CSSStyleDeclaration, ready: () => void) {
+	function read(style: CSSStyleDeclaration) {
 		const url = pageTile(doc, style);
 		if (!url) return false;
 		for (const image of doc.images) {
@@ -112,14 +113,18 @@ export function createPatternReader(doc: Document) {
 				if (active !== controller) return;
 				active = undefined;
 				cached = { url, light };
-				if (light) ready();
+				if (light) notify?.();
 			});
 		return false;
 	}
 
 	return {
 		read,
+		onReady(refresh: () => void) {
+			notify = refresh;
+		},
 		stop() {
+			notify = undefined;
 			if (active) cached = undefined;
 			cancel();
 		},
