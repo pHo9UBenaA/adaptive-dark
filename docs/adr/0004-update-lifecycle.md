@@ -1,6 +1,6 @@
 # 0004 · Reconcile author changes without taking ownership of the page
 
-Status: Accepted for design; scheduling budgets require measurement
+Status: Accepted. See [idle and removal checks](implementation-results.md#idle-and-removal-checks) for measured costs.
 
 ## Decision
 

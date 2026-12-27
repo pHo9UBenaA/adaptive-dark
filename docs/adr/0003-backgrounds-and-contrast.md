@@ -1,6 +1,6 @@
 # 0003 · Separate background confidence from traversal
 
-Status: Accepted for design; image eligibility remains a validation gate
+Status: Accepted. See [pattern eligibility](implementation-results.md#pattern-eligibility-and-the-reported-site) for the implemented subset.
 
 ## Decision
 

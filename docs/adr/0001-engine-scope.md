@@ -1,6 +1,6 @@
 # 0001 · Design for the complete engine, not a single site
 
-Status: Accepted (design scope only)
+Status: Accepted. See [implementation results](implementation-results.md) for validation and limitations.
 
 ## Context and decision
 

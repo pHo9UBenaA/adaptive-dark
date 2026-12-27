@@ -1,6 +1,6 @@
 # Engine validation and implementation order
 
-This is a plan, not implemented coverage. The [scope](0001-engine-scope.md) defines the outcomes. Pin the original build and fixtures before changing the adapter. Keep host permission fixtures separate from activation tests.
+Compare these targets with the [implementation results](implementation-results.md). The [scope](0001-engine-scope.md) defines the outcomes. Pin the original build and fixtures before changing the adapter. Keep host permission fixtures separate from activation tests.
 
 ## Acceptance cases
 
@@ -24,7 +24,7 @@ These are initial engineering gates for evaluation, not measured guarantees. Use
 - For a visible 100-row fixture, target CSSOM-only convergence within one second and at most 5 ms of extension-attributable idle work per second over 30 seconds. No scheduled sweeps while hidden. Measure larger-page sweep duration separately.
 - After 20 mount/remove cycles, check detached nodes, rule counts, subscriptions and retained heap after collection. Reject growth tied to removed scopes. Compare request logs with the extension disabled, including failed images and cache-disabled runs.
 
-## Implementation order after authorization
+## Implementation order
 
 1. **Reproduce first.** Add failing browser fixtures for the patterned body, stale CSSOM update and restoration after author edits. Establish a clean-package baseline. Keep the existing adapter available as a comparison, not a second shipping engine.
 2. **Define pure decisions.** Test known, bounded and unknown backgrounds, foreground alpha, contrast thresholds and cache equivalence before changing the [palette](../../src/domain/palette.ts). Reuse the existing OKLab math unless tests demonstrate a gap.

@@ -1,6 +1,6 @@
 # 0002 · Resolve inputs per element and share output rules
 
-Status: Accepted for design; implementation and performance validation pending
+Status: Accepted. See [implementation results](implementation-results.md#repeated-rows) for the measured workload.
 
 ## Decision
 

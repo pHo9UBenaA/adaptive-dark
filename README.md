@@ -14,6 +14,10 @@ The popup saves settings for the current scheme and hostname, including all port
 
 ## Limits
 
-Conversion runs in top-level documents. Chrome restricts some pages, including the Chrome Web Store and `chrome://` pages. Images, video, canvas, SVG, background images and closed shadow roots are not recolored directly. Complex overlays, transitions, CSS priorities and dynamically loaded themes can affect the result. Detection and contrast correction are best effort, not a guarantee of WCAG conformance. If a page becomes difficult to use, select **Off** for that site and save.
+Conversion runs in top-level documents. Chrome restricts some pages, including the Chrome Web Store and `chrome://` pages. Adaptive Dark does not recolor images, video, canvas, SVG or closed shadow roots directly.
+
+A patterned page may stay light even when cards on it turn dark. Adaptive Dark preserves text over uncertain backgrounds. It can darken a repeating page texture when it can verify the pattern from a matching image already on the page. **Force on** overrides theme detection, not these safeguards.
+
+Complex overlays, transitions, CSS priorities and dynamic themes can affect the result. Contrast correction is best effort, not a guarantee of WCAG conformance. If a page becomes difficult to use, select **Off** for that site and save.
 
 [Privacy](docs/privacy.md) · [Development](docs/development.md) · [Manual releases](docs/releases.md) · [MIT license](LICENSE)
