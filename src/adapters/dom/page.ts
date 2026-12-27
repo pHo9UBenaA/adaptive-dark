@@ -2,6 +2,7 @@ import { luminance, type RGB, type Tuning } from '../../domain/palette';
 import { blend } from '../../domain/theme';
 import type { Page } from '../../ports/page';
 import { colorReader, inferAccent } from './colors';
+import { layers } from './overlap';
 import { black, createPainter, type Paint } from './paint';
 import { createPatternReader } from './pattern';
 import { createSampler } from './sampling';
@@ -90,6 +91,11 @@ export function createPage(doc: Document): Page {
 	function apply(tuning: Tuning) {
 		resetOutput();
 		const pending = new Set<Element>();
+		const layered = new WeakSet<Element>();
+		function enqueue(node: Element) {
+			const parent = node.parentElement;
+			pending.add(parent && (layered.has(parent) || layers(parent)) ? parent : node);
+		}
 		patterns.onReady(() => {
 			pending.add(doc.documentElement);
 			schedule();
@@ -165,9 +171,13 @@ export function createPage(doc: Document): Page {
 			pending.clear();
 			const paint = createPainter(tuning, accent, patterns.read, transitionTargets(doc));
 			const changes: Element[] = [];
+			const backing = new Map<Element, Element>();
+			const preserve = new Set<Element>();
+			let remainingPairs = 32;
 			for (const element of elements) {
 				const parent = parentOf(element);
-				const inherited = parent ? painted.get(parent)?.background : black;
+				const source = backing.get(element) ?? parent;
+				const inherited = source ? painted.get(source)?.background : black;
 				if (!inherited || media.has(element.localName)) {
 					if (painted.has(element)) {
 						unbind(element);
@@ -175,15 +185,38 @@ export function createPage(doc: Document): Page {
 					}
 					continue;
 				}
-				if (containers && getComputedStyle(element).containerType !== 'normal') {
+				const pair = layers(element, remainingPairs > 0);
+				if (pair) {
+					remainingPairs--;
+					layered.add(element);
+					if (
+						pair.covered &&
+						!protectedPairs?.has(pair.backing) &&
+						!protectedPairs?.has(pair.label)
+					)
+						backing.set(pair.label, pair.backing);
+					else {
+						preserve.add(pair.backing);
+						preserve.add(pair.label);
+					}
+				} else layered.delete(element);
+				if (
+					(parent && layered.has(parent)) ||
+					(containers && getComputedStyle(element).containerType !== 'normal')
+				) {
 					sizes ??= new ResizeObserver((entries) => {
-						for (const entry of entries) pending.add(entry.target);
+						for (const entry of entries) enqueue(entry.target);
 						schedule();
 					});
 					sizes.observe(element);
 				} else sizes?.unobserve(element);
 				sampler?.record(element);
-				const result = paint(element, inherited, protectedPairs?.has(element), generated);
+				const result = paint(
+					element,
+					inherited,
+					preserve.has(element) || protectedPairs?.has(element),
+					generated
+				);
 				if (painted.get(element)?.rule !== result.rule) {
 					unbind(element);
 					changes.push(element);
@@ -239,7 +272,7 @@ export function createPage(doc: Document): Page {
 				const locked = conflicts(elements);
 				if (!locked.size) return;
 				// Withdraw both colors together. Retry once, never escalate specificity.
-				for (const element of locked) pending.add(element);
+				for (const element of locked) enqueue(element);
 				sheet.disabled = true;
 				update(locked);
 				sheet.disabled = false;
@@ -260,7 +293,7 @@ export function createPage(doc: Document): Page {
 			);
 			const target = relational ? doc.documentElement : control;
 			if (target) {
-				pending.add(target);
+				enqueue(target);
 				schedule();
 			}
 		}
@@ -270,7 +303,12 @@ export function createPage(doc: Document): Page {
 			for (const record of records) {
 				if (record.target instanceof HTMLStyleElement) pending.add(doc.documentElement);
 				else if (record.type === 'attributes' && record.target instanceof Element)
-					pending.add(record.target === doc.body ? doc.documentElement : record.target);
+					enqueue(record.target === doc.body ? doc.documentElement : record.target);
+				else if (
+					record.target instanceof Element &&
+					(layered.has(record.target) || layers(record.target))
+				)
+					pending.add(record.target);
 				for (const node of [...record.addedNodes, ...record.removedNodes]) {
 					if (node instanceof Element)
 						pending.add(node.matches('style,link') ? doc.documentElement : node);
