@@ -40,6 +40,25 @@ it.each([
 		expect(getComputedStyle(backing).backgroundColor).toBe('rgb(255, 255, 255)');
 });
 
+it('limits geometry reads per update and stops observing layers after they return to flow', async () => {
+	const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
+	const unobserve = vi.spyOn(ResizeObserver.prototype, 'unobserve');
+	const { group, backing, label } = overlap('');
+	expect(observe).toHaveBeenCalledWith(backing);
+	expect(observe).toHaveBeenCalledWith(label);
+	page.restore();
+	for (let i = 0; i < 32; i++) document.body.append(group.cloneNode(true));
+	const last = document.body.lastElementChild?.firstElementChild;
+	if (!last) throw new Error('Missing last backing');
+	const bounds = vi.spyOn(last, 'getBoundingClientRect');
+	page.apply(defaults);
+	expect(bounds).not.toHaveBeenCalled();
+	expect(getComputedStyle(last).backgroundColor).toBe('rgb(255, 255, 255)');
+	group.style.isolation = 'auto';
+	await vi.waitFor(() => expect(unobserve).toHaveBeenCalledWith(backing));
+	expect(unobserve).toHaveBeenCalledWith(label);
+});
+
 it('releases the label when an uncertain sibling leaves and rechecks a replacement', async () => {
 	const { group, backing, label } = overlap('width:50%');
 	const ink = () => getComputedStyle(label).color;
