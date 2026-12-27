@@ -9,10 +9,19 @@ function rules(sheet: CSSStyleSheet) {
 	}
 }
 
-function* sources(scope: Scope, output: CSSStyleSheet) {
+const owned = new WeakSet<CSSStyleSheet>();
+
+export function animationSheet() {
+	const sheet = new CSSStyleSheet({ media: 'screen' });
+	owned.add(sheet);
+	return sheet;
+}
+
+export function* sources(scope: Scope, output: CSSStyleSheet) {
 	const sheets = new Set([...scope.styleSheets, ...scope.adoptedStyleSheets]);
 	sheets.delete(output);
 	for (const sheet of sheets) {
+		if (owned.has(sheet)) continue;
 		const entries = rules(sheet);
 		yield { sheet, entries };
 		// Imports precede style rules. Their CSS text contains the URL, not the imported declarations.

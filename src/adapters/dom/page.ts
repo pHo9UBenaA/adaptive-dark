@@ -2,11 +2,12 @@ import { luminance, type RGB, type Tuning } from '../../domain/palette';
 import { blend } from '../../domain/theme';
 import type { Page } from '../../ports/page';
 import { colorReader, inferAccent } from './colors';
+import { motionPlan } from './motion';
 import { layers } from './overlap';
 import { black, createPainter, type Paint } from './paint';
 import { createPatternReader } from './pattern';
 import { createSampler } from './sampling';
-import { dependencies, watchStylesheets } from './stylesheets';
+import { animationSheet, dependencies, watchStylesheets } from './stylesheets';
 import { transitionTargets } from './transitions';
 
 const white: RGB = [255, 255, 255];
@@ -36,6 +37,7 @@ export function createPage(doc: Document): Page {
 	const attribute = `data-ad-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`;
 	const sheet = new CSSStyleSheet({ media: 'screen' });
 	const patterns = createPatternReader(doc);
+	const keyframes = animationSheet();
 	const painted = new Map<Element, Paint>();
 	const scopes = new Map<Scope, { stop: () => void; rescan: () => void }>();
 	let sizes: ResizeObserver | undefined;
@@ -64,7 +66,9 @@ export function createPage(doc: Document): Page {
 	function release(scope: Scope) {
 		scopes.get(scope)?.stop();
 		scopes.delete(scope);
-		scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((item) => item !== sheet);
+		scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter(
+			(item) => item !== sheet && item !== keyframes
+		);
 	}
 
 	function restore() {
@@ -86,6 +90,7 @@ export function createPage(doc: Document): Page {
 		for (const node of painted.keys()) node.removeAttribute(attribute);
 		painted.clear();
 		sheet.replaceSync('');
+		keyframes.replaceSync('');
 	}
 
 	function apply(tuning: Tuning) {
@@ -106,6 +111,7 @@ export function createPage(doc: Document): Page {
 		let generated = false;
 		let containers = false;
 		let nextToken = 0;
+		let motionCSS = '';
 		let accent: RGB | undefined;
 
 		function unbind(node: Element) {
@@ -148,6 +154,16 @@ export function createPage(doc: Document): Page {
 		}
 
 		function update(protectedPairs?: ReadonlySet<Element>) {
+			const animations = doc.getAnimations();
+			const motion = motionPlan(doc, sheet, tuning, animations);
+			if (motion.css !== motionCSS) {
+				keyframes.replaceSync(motion.css);
+				motionCSS = motion.css;
+				if (motionCSS && !doc.adoptedStyleSheets.includes(keyframes))
+					doc.adoptedStyleSheets.push(keyframes);
+				// A newly incompatible consumer changes the backing for every user of that name.
+				for (const target of motion.targets.keys()) enqueue(target);
+			}
 			const elements: Element[] = [];
 			for (const root of pending) {
 				if (!root.isConnected || root.ownerDocument !== doc) {
@@ -169,7 +185,13 @@ export function createPage(doc: Document): Page {
 				for (const scope of scopes.values()) scope.rescan();
 			}
 			pending.clear();
-			const paint = createPainter(tuning, accent, patterns.read, transitionTargets(doc));
+			const paint = createPainter(
+				tuning,
+				accent,
+				patterns.read,
+				transitionTargets(doc, animations),
+				motion.targets
+			);
 			const changes: Element[] = [];
 			const backing = new Map<Element, Element>();
 			const preserve = new Set<Element>();
@@ -265,8 +287,10 @@ export function createPage(doc: Document): Page {
 			frame = 0;
 			// Never sample our transformed colors as the next input palette.
 			sheet.disabled = true;
+			keyframes.disabled = true;
 			try {
 				const elements = update();
+				keyframes.disabled = false;
 				sheet.disabled = false;
 				if (!verifyPairs) return;
 				const locked = conflicts(elements);
@@ -274,7 +298,9 @@ export function createPage(doc: Document): Page {
 				// Withdraw both colors together. Retry once, never escalate specificity.
 				for (const element of locked) enqueue(element);
 				sheet.disabled = true;
+				keyframes.disabled = true;
 				update(locked);
+				keyframes.disabled = false;
 				sheet.disabled = false;
 			} catch (error) {
 				restore();
@@ -361,6 +387,15 @@ export function createPage(doc: Document): Page {
 				},
 			};
 			scopes.set(scope, subscription);
+			for (const type of ['animationstart', 'animationend', 'animationcancel'])
+				scope.addEventListener(
+					type,
+					(event) => {
+						if (event.target instanceof Element) enqueue(event.target);
+						schedule();
+					},
+					{ signal: controller.signal, capture: true }
+				);
 			for (const type of [
 				'focusin',
 				'focusout',
