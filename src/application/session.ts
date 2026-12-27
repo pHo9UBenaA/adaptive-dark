@@ -16,10 +16,10 @@ export function createSession(page: Page) {
 				if (request === generation) page.restore();
 				throw error;
 			}
-			if (request !== generation) return;
 			const { granted, settings } = snapshot;
 
 			function refresh() {
+				if (request !== generation) return;
 				page.restore();
 				if (!shouldApply(granted, settings.mode, systemDark, false, forcedColors)) return;
 				const nativeDark = page.dark();

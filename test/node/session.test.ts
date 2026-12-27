@@ -20,6 +20,27 @@ it('confines permissions to HTTP hosts and clamps stored values', () => {
 	).toEqual({ ...defaults, mode: 'system', brightness: 75, contrast: 101 });
 });
 
+it('ignores a queued theme refresh after a newer permission check starts', async () => {
+	const page = {
+		dark: vi.fn(() => false),
+		restore: vi.fn(),
+		apply: vi.fn(),
+		watchTheme: vi.fn<(refresh: () => void) => void>(),
+	};
+	const session = createSession(page);
+	const settings = readSettings({ mode: 'on' });
+	await session.update(async () => ({ granted: true, settings }), true, false);
+	const refresh = page.watchTheme.mock.calls[0]?.[0];
+	if (!refresh) throw new Error('Missing refresh');
+	const update = session.update(async () => ({ granted: false, settings }), true, false);
+	refresh();
+	await update;
+	refresh();
+	expect(page.restore).toHaveBeenCalledTimes(2);
+	expect(page.apply).toHaveBeenCalledOnce();
+	expect(page.watchTheme).toHaveBeenCalledOnce();
+});
+
 it('discards stale permissions and restores on storage failure', async () => {
 	const page = {
 		dark: vi.fn(() => false),
