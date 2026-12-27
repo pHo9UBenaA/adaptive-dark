@@ -8,6 +8,8 @@ function signature(node: Element) {
 export function createSampler(attribute: string, parentOf: (node: Element) => Element | null) {
 	const sources = new Map<Element, string>();
 	const candidates = new Set<Element>();
+	const checked = new Map<Element, boolean>();
+	let resume = 0;
 	let cursor = candidates.values();
 	const visibility = new IntersectionObserver((entries) => {
 		for (const { target, isIntersecting } of entries) {
@@ -17,6 +19,10 @@ export function createSampler(attribute: string, parentOf: (node: Element) => El
 	});
 
 	function changed() {
+		const start = performance.now();
+		for (const [control, previous] of checked)
+			if (control.matches(':checked') !== previous) return true;
+		if (start < resume) return false;
 		const batch: Element[] = [];
 		for (let i = 0; i < 12; i++) {
 			const next = cursor.next();
@@ -44,6 +50,10 @@ export function createSampler(attribute: string, parentOf: (node: Element) => El
 			return batch.some((node) => signature(node) !== sources.get(node));
 		} finally {
 			for (const [node, token] of suspended) node.setAttribute(attribute, token);
+			// Restoring a wide ancestor can cost as much as suspending it. Reserve
+			// roughly 3 ms/s for both recalculations, leaving room for sheet checks.
+			const elapsed = performance.now() - start;
+			if (elapsed >= 1) resume = start + (elapsed * 2 * 1000) / 3;
 		}
 	}
 
@@ -55,9 +65,12 @@ export function createSampler(attribute: string, parentOf: (node: Element) => El
 				candidates.add(node);
 				visibility.observe(node);
 			}
+			if (node instanceof HTMLInputElement || node instanceof HTMLOptionElement)
+				checked.set(node, node.matches(':checked'));
 			sources.set(node, signature(node));
 		},
 		forget(node: Element) {
+			checked.delete(node);
 			visibility.unobserve(node);
 			candidates.delete(node);
 			sources.delete(node);

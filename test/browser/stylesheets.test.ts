@@ -244,6 +244,7 @@ it('rolls back on unexpected author stylesheet read errors', () => {
 });
 
 it('rotates bounded samples, skips removed and hidden nodes and restores markers after a read failure', () => {
+	vi.spyOn(performance, 'now').mockReturnValue(0);
 	const sample = createSampler('data-test-output', (node) => node.parentElement);
 	const nodes = Array.from({ length: 15 }, () => document.createElement('div'));
 	document.body.append(...nodes);

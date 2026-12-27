@@ -1,7 +1,10 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { createSampler } from '../../src/adapters/dom/sampling';
 
+beforeEach(() => {
+	vi.spyOn(performance, 'now').mockReturnValue(0);
+});
 afterEach(() => document.body.replaceChildren());
 
 it('uncovers inherited author changes and reinstates every marker before returning', () => {
@@ -70,6 +73,30 @@ it('does not spend the visible budget walking long offscreen lists', async () =>
 	first.style.color = 'blue';
 	await settle();
 	expect(sampler.changed()).toBe(true);
+	sampler.stop();
+});
+
+it('backs off after expensive style reads without delaying checked state or retaining removed controls', () => {
+	const sampler = createSampler('data-output', (node) => node.parentElement);
+	const input = document.createElement('input');
+	input.type = 'checkbox';
+	document.body.append(input);
+	sampler.record(input);
+	const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(10);
+	const reads = vi.spyOn(input, 'getBoundingClientRect');
+	expect(sampler.changed()).toBe(false);
+	expect(reads).toHaveBeenCalledOnce();
+	clock.mockReturnValue(410);
+	expect(sampler.changed()).toBe(false);
+	expect(reads).toHaveBeenCalledOnce();
+	input.checked = true;
+	expect(sampler.changed()).toBe(true);
+	sampler.forget(input);
+	expect(sampler.changed()).toBe(false);
+	sampler.record(input);
+	clock.mockReturnValue(10000);
+	expect(sampler.changed()).toBe(false);
+	expect(reads).toHaveBeenCalledTimes(2);
 	sampler.stop();
 });
 
