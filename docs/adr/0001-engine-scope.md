@@ -4,7 +4,7 @@ Status: Accepted. See [implementation results](implementation-results.md) for va
 
 ## Context and decision
 
-The [current DOM adapter](../../src/adapters/dom/page.ts) skips a node with a background image and any node whose parent was not painted. A single pattern on `body` can therefore exclude an entire document. Removing both checks would expose another failure: lightened text over an unchanged white image.
+The original DOM adapter skipped a node with a background image and any node whose parent was not painted. A single pattern on `body` can therefore exclude an entire document. Removing both checks would expose another failure: lightened text over an unchanged white image.
 
 Reconsider the conversion unit and the evidence needed to change a color together. Compare a rule-first design with an improved element-based design. Do not require intermediate releases or compatibility with the current traversal. Keep the engine independent of site-specific rules and third-party conversion engines. An e-typing exception would leave the same failure on every other patterned page.
 

@@ -1,6 +1,6 @@
 # 0002 · Resolve inputs per element and share output rules
 
-Status: Accepted. See [implementation results](implementation-results.md#repeated-rows) for the measured workload.
+Status: Accepted. [0005](0005-rule-dependencies.md) records the subsequent rule-first prototype comparison and CSSOM responsibilities.
 
 ## Decision
 

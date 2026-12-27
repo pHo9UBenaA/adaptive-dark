@@ -16,7 +16,7 @@ The popup saves settings for the current scheme and hostname, including all port
 
 Conversion runs in top-level documents. Chrome restricts some pages, including the Chrome Web Store and `chrome://` pages. Adaptive Dark does not recolor images, video, canvas, SVG or closed shadow roots directly.
 
-A patterned page may stay light even when cards on it turn dark. Adaptive Dark preserves text over uncertain backgrounds. It can darken a light repeating texture using an image already in the document or a [same-origin PNG](docs/privacy.md). **Force on** overrides theme detection, not these safeguards.
+A patterned page may stay light even when cards on it turn dark. Adaptive Dark preserves text over uncertain backgrounds. It can darken light repeating page textures, simple light gradients and the surface behind thin separators. Checking a CSS image may cause an [extra request to the current site](docs/privacy.md). **Force on** overrides theme detection, not these safeguards.
 
 Complex overlays, transitions, CSS priorities and dynamic themes can affect the result. Contrast correction is best effort, not a guarantee of WCAG conformance. If a page becomes difficult to use, select **Off** for that site and save.
 
