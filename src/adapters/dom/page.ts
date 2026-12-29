@@ -7,7 +7,7 @@ import { layers } from './overlap';
 import { black, createPainter, type Paint } from './paint';
 import { createPatternReader } from './pattern';
 import { createSampler } from './sampling';
-import { animationSheet, dependencies, watchStylesheets } from './stylesheets';
+import { animationSheet, dependencies, type MutationScope, watchStylesheets } from './stylesheets';
 import { transitionTargets } from './transitions';
 
 const white: RGB = [255, 255, 255];
@@ -42,6 +42,7 @@ export function createPage(doc: Document): Page {
 	const scopes = new Map<Scope, { stop: () => void; rescan: () => void }>();
 	let sampler: ReturnType<typeof createSampler> | undefined;
 	let sizes: ResizeObserver | undefined;
+	let beforePaint: ResizeObserver | undefined;
 	let frame = 0;
 	let theme: MutationObserver | undefined;
 	let refreshFrame = 0;
@@ -82,6 +83,8 @@ export function createPage(doc: Document): Page {
 		sampler = undefined;
 		sizes?.disconnect();
 		sizes = undefined;
+		beforePaint?.disconnect();
+		beforePaint = undefined;
 		stopSheets?.();
 		stopSheets = undefined;
 		refreshTheme = undefined;
@@ -115,6 +118,7 @@ export function createPage(doc: Document): Page {
 		let nextToken = 0;
 		let motionCSS = '';
 		let accent: RGB | undefined;
+		let checkAccent = false;
 
 		function unbind(node: Element) {
 			const old = painted.get(node);
@@ -166,6 +170,12 @@ export function createPage(doc: Document): Page {
 				// A newly incompatible consumer changes the backing for every user of that name.
 				for (const target of motion.targets.keys()) enqueue(target);
 			}
+			if (checkAccent || pending.has(doc.documentElement)) {
+				const next = inferAccent(doc, colorReader());
+				if (next?.join() !== accent?.join()) pending.add(doc.documentElement);
+				accent = next;
+				checkAccent = false;
+			}
 			const elements: Element[] = [];
 			for (const root of pending) {
 				if (!root.isConnected || root.ownerDocument !== doc) {
@@ -179,7 +189,6 @@ export function createPage(doc: Document): Page {
 				for (const child of root.querySelectorAll('*')) elements.push(child);
 			}
 			if (pending.has(doc.documentElement)) {
-				accent = inferAccent(doc, colorReader());
 				sampler?.stop();
 				sampler = undefined;
 				verifyPairs = false;
@@ -287,6 +296,7 @@ export function createPage(doc: Document): Page {
 		}
 
 		function flush() {
+			beforePaint?.disconnect();
 			frame = 0;
 			// Never sample our transformed colors as the next input palette.
 			sheet.disabled = true;
@@ -327,26 +337,49 @@ export function createPage(doc: Document): Page {
 			}
 		}
 
-		function mutations(records: MutationRecord[], relational: boolean) {
-			if (relational) pending.add(doc.documentElement);
+		let lastInsertion: CSSNumberish | null | undefined;
+		function mutations(records: MutationRecord[], scope: MutationScope) {
+			if (scope === 'document') pending.add(doc.documentElement);
+			else if (scope !== 'local') checkAccent = true;
+			let stylesheet = false;
 			for (const record of records) {
-				if (record.target instanceof HTMLStyleElement) pending.add(doc.documentElement);
-				else if (record.type === 'attributes' && record.target instanceof Element)
-					enqueue(record.target === doc.body ? doc.documentElement : record.target);
+				if (record.target instanceof HTMLStyleElement) stylesheet = true;
+				else if (record.type === 'attributes' && record.target instanceof Element) {
+					const target = scope === 'local' ? record.target : parentOf(record.target);
+					enqueue(record.target === doc.body || !target ? doc.documentElement : target);
+				} else if (scope === 'siblings' || (scope === 'forward' && record.nextSibling))
+					pending.add(
+						record.target instanceof Element ? record.target : doc.documentElement
+					);
 				else if (
 					record.target instanceof Element &&
 					(layered.has(record.target) || layers(record.target))
 				)
 					pending.add(record.target);
 				for (const node of [...record.addedNodes, ...record.removedNodes]) {
-					if (node instanceof Element)
-						pending.add(node.matches('style,link') ? doc.documentElement : node);
+					if (!(node instanceof Element)) continue;
+					if (node.matches('style,link')) stylesheet = true;
+					else pending.add(node);
 				}
 			}
-			// A frame callback queued after the site's own callback can expose unpainted rows.
-			if (!frame && pending.size && records.every((record) => record.addedNodes.length > 0))
+			if (stylesheet) pending.add(doc.documentElement);
+			if (!pending.size) return;
+			const additions = records.every((record) => record.addedNodes.length > 0);
+			const now = doc.timeline.currentTime;
+			if (!frame && additions && (stylesheet || now !== lastInsertion)) {
+				lastInsertion = now;
 				flush();
-			else schedule();
+				return;
+			}
+			schedule();
+			if (!additions) return;
+			// Inside a site's frame callback the next rAF is too late. Resize delivery
+			// gives the burst one more checkpoint before paint, even on a fixed-size root.
+			beforePaint ??= new ResizeObserver(() => {
+				cancelAnimationFrame(frame);
+				flush();
+			});
+			beforePaint.observe(doc.documentElement);
 		}
 
 		function loaded(event: Event) {
@@ -363,10 +396,10 @@ export function createPage(doc: Document): Page {
 		}
 
 		function watch(scope: Scope) {
-			let relational = false;
+			let mutationScope: MutationScope = 'local';
 			let relatedInteraction = false;
 			const onInteraction = (event: Event) => interaction(event, relatedInteraction);
-			const observer = new MutationObserver((records) => mutations(records, relational));
+			const observer = new MutationObserver((records) => mutations(records, mutationScope));
 			const controller = new AbortController();
 			const subscription = {
 				stop() {
@@ -379,7 +412,7 @@ export function createPage(doc: Document): Page {
 					verifyPairs ||= hints.verifyPairs;
 					generated ||= hints.generated;
 					containers ||= hints.containers;
-					relational = hints.relational;
+					mutationScope = hints.mutationScope;
 					relatedInteraction = hints.relatedInteraction;
 					observer.observe(scope, {
 						childList: true,

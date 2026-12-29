@@ -32,6 +32,16 @@ export function* sources(scope: Scope, output: CSSStyleSheet) {
 	}
 }
 
+const widestFirst = ['document', 'siblings', 'forward', 'local'] as const;
+export type MutationScope = (typeof widestFirst)[number];
+
+function selectorScope(selector: string): MutationScope {
+	if (/:has\(|:focus-within|:empty|:dir\(/.test(selector)) return 'document';
+	if (/:(?:nth-last|last|only)-/.test(selector)) return 'siblings';
+	// Appending after the last sibling cannot change earlier forward indices or combinators.
+	return /[+~]|:(?:nth|first)-/.test(selector) ? 'forward' : 'local';
+}
+
 export function dependencies(scope: Scope, output: CSSStyleSheet) {
 	const attributes = new Set([
 		'id',
@@ -45,7 +55,7 @@ export function dependencies(scope: Scope, output: CSSStyleSheet) {
 	]);
 	let opaque = false;
 	let verifyPairs = false;
-	let relational = false;
+	const scopes = new Set<MutationScope>();
 	let relatedInteraction = false;
 	let containers = false;
 	let generated = false;
@@ -56,11 +66,10 @@ export function dependencies(scope: Scope, output: CSSStyleSheet) {
 			if (rule instanceof CSSStyleRule) {
 				const selector = rule.selectorText;
 				// These are invalidation hints only. Chrome still decides which rules win.
-				const related = /:has\(|:focus-within|[+~]|:(?:nth|first|last|only)-/.test(
-					selector
-				);
-				relational ||= related;
-				relatedInteraction ||= related && /:(?:focus|hover|active|checked)/.test(selector);
+				const region = selectorScope(selector);
+				scopes.add(region);
+				relatedInteraction ||=
+					region !== 'local' && /:(?:focus|hover|active|checked)/.test(selector);
 				generated ||= /:(?:before|after)\b/.test(selector);
 				for (const match of selector.matchAll(/\[([\w-]+)/g))
 					if (match[1]) attributes.add(match[1]);
@@ -74,11 +83,14 @@ export function dependencies(scope: Scope, output: CSSStyleSheet) {
 		if (entries) visit(entries);
 		else opaque = true;
 	}
+	if (opaque) scopes.add('document');
+	const mutationScope: MutationScope =
+		widestFirst.find((region) => scopes.has(region)) ?? 'local';
 	return {
 		attributes: [...attributes],
 		opaque,
 		verifyPairs: opaque || verifyPairs,
-		relational: opaque || relational,
+		mutationScope,
 		relatedInteraction: opaque || relatedInteraction,
 		containers,
 		generated,

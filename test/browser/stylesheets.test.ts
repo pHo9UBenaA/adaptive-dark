@@ -47,7 +47,7 @@ it('enables only the observation needed by the author selectors in each scope', 
 	expect(flags).toEqual({
 		opaque: false,
 		verifyPairs: false,
-		relational: false,
+		mutationScope: 'local',
 		relatedInteraction: false,
 		containers: false,
 		generated: false,
@@ -55,37 +55,41 @@ it('enables only the observation needed by the author selectors in each scope', 
 	for (const selector of ['a:hover', 'a:focus', 'a:active', 'a:checked', 'a[open]']) {
 		sheet.replaceSync(`${selector}{color:red}`);
 		expect(dependencies(scope, output)).toMatchObject({
-			relational: false,
+			mutationScope: 'local',
 			relatedInteraction: false,
 			containers: false,
 		});
 	}
-	for (const selector of [
-		'a + b',
-		'a ~ b',
-		'a:first-child',
-		'a:last-child',
-		'a:only-child',
-		'a:nth-child(2)',
-		'a:has(b)',
+	for (const [selector, mutationScope] of [
+		['a + b', 'forward'],
+		['a ~ b', 'forward'],
+		['a:first-child', 'forward'],
+		['a:last-child', 'siblings'],
+		['a:only-child', 'siblings'],
+		['a:nth-child(2)', 'forward'],
+		['a:has(b)', 'document'],
 	]) {
 		sheet.replaceSync(`${selector}{color:red}`);
 		expect(dependencies(scope, output)).toMatchObject({
-			relational: true,
+			mutationScope,
 			relatedInteraction: false,
 		});
 	}
 	for (const selector of ['a:hover + b', 'a:focus-within', 'a:active ~ b', 'a:has(:checked)']) {
 		sheet.replaceSync(`${selector}{color:red}`);
 		expect(dependencies(scope, output)).toMatchObject({
-			relational: true,
 			relatedInteraction: true,
 		});
 	}
+	sheet.replaceSync('');
 	vi.spyOn(sheet, 'cssRules', 'get').mockImplementation(() => {
 		throw new DOMException('Opaque', 'SecurityError');
 	});
-	expect(dependencies(scope, output).verifyPairs).toBe(true);
+	expect(dependencies(scope, output)).toMatchObject({
+		verifyPairs: true,
+		mutationScope: 'document',
+		relatedInteraction: true,
+	});
 });
 
 it('matches a fresh conversion after same-count CSSOM edits and sheet replacement', () => {

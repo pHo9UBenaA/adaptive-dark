@@ -48,13 +48,140 @@ it('does not sample readable pages or rescan unrelated rows on local interaction
 	expect(reads).not.toHaveBeenCalledWith(sibling);
 	reads.mockClear();
 	const added = document.createElement('div');
-	list.append(added);
+	list.prepend(added);
 	await Promise.resolve();
 	expect(reads).toHaveBeenCalledWith(added);
+	expect(reads).not.toHaveBeenCalledWith(button);
 	expect(reads).not.toHaveBeenCalledWith(list);
 	expect(reads).not.toHaveBeenCalledWith(sibling);
 	vi.advanceTimersByTime(900);
 	expect(geometry).not.toHaveBeenCalled();
+});
+
+it('bounds conversion passes across 50 insertion batches with a document-wide :has() dependency', async () => {
+	const style = document.createElement('style');
+	style.textContent = 'section:has(div){background:red} div{background:white}';
+	document.head.append(style);
+	try {
+		const { list } = fixture();
+		const passes = vi.spyOn(document, 'getAnimations');
+		for (let batch = 0; batch < 50; batch++) {
+			list.append(document.createElement('div'), document.createElement('div'));
+			await Promise.resolve();
+		}
+		vi.advanceTimersByTime(20);
+		expect(getComputedStyle(list).backgroundColor).toBe('rgb(106, 0, 0)');
+		for (const row of list.querySelectorAll('div'))
+			expect(getComputedStyle(row).backgroundColor).toBe('rgb(29, 29, 29)');
+		expect(passes.mock.calls.length).toBeLessThanOrEqual(2);
+	} finally {
+		style.remove();
+	}
+});
+
+it('finishes a burst inside an animation frame before the next frame starts', async () => {
+	const list = document.createElement('section');
+	const style = document.createElement('style');
+	style.textContent = 'div:first-child{background:white}';
+	document.body.append(style, list);
+	page.apply(defaults);
+	await new Promise(requestAnimationFrame);
+	const first = document.createElement('div');
+	list.append(first);
+	await Promise.resolve();
+	const reads = vi.spyOn(window, 'getComputedStyle');
+	const last = document.createElement('div');
+	last.style.background = 'white';
+	list.append(last);
+	await Promise.resolve();
+	const passes = vi.spyOn(document, 'getAnimations');
+	const color = await new Promise<string>((resolve) => {
+		const checkpoint = new ResizeObserver(() => {
+			checkpoint.disconnect();
+			resolve(getComputedStyle(last).backgroundColor);
+		});
+		checkpoint.observe(list);
+	});
+	expect(color).toBe('rgb(29, 29, 29)');
+	expect(reads).not.toHaveBeenCalledWith(first);
+	await new Promise(requestAnimationFrame);
+	expect(passes).toHaveBeenCalledTimes(1);
+});
+
+it('cancels both delivery paths if disabled during an insertion burst', async () => {
+	const { list } = fixture();
+	list.append(document.createElement('div'));
+	await Promise.resolve();
+	list.append(document.createElement('div'));
+	await Promise.resolve();
+	const disconnect = vi.spyOn(ResizeObserver.prototype, 'disconnect');
+	page.restore();
+	expect(disconnect).toHaveBeenCalled();
+	vi.advanceTimersByTime(20);
+	expect(document.adoptedStyleSheets).toHaveLength(0);
+});
+
+it.each(['first-child', 'last-child'])('recolors the former %s on insertion', async (position) => {
+	const style = document.createElement('style');
+	style.textContent = `button{background:white}button:${position}{background:red}`;
+	document.body.append(style);
+	const { button, list } = fixture();
+	expect(getComputedStyle(button).backgroundColor).toBe('rgb(106, 0, 0)');
+	const added = document.createElement('button');
+	if (position === 'first-child') list.prepend(added);
+	else list.append(added);
+	await Promise.resolve();
+	expect(getComputedStyle(button).backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(added).backgroundColor).toBe('rgb(106, 0, 0)');
+});
+
+it.each([
+	'button:first-child',
+	'button:nth-child(odd)',
+	'button:last-child',
+	'.hot + button',
+	'.hot ~ button',
+])('keeps %s updates inside the list and matches a fresh pass', async (selector) => {
+	const style = document.createElement('style');
+	style.textContent = `button{background:white}${selector}{background:black}`;
+	document.head.append(style);
+	try {
+		const { list, sibling } = fixture();
+		const reads = vi.spyOn(window, 'getComputedStyle');
+		const first = document.createElement('button');
+		list.prepend(first);
+		await Promise.resolve();
+		first.className = 'hot';
+		list.append(document.createElement('button'));
+		await Promise.resolve();
+		vi.advanceTimersByTime(20);
+		expect(reads).not.toHaveBeenCalledWith(sibling);
+		const colors = () =>
+			Array.from(list.children, (row) => getComputedStyle(row).backgroundColor);
+		const incremental = colors();
+		page.apply(defaults);
+		expect(colors()).toEqual(incremental);
+	} finally {
+		style.remove();
+	}
+});
+
+it('repaints outside the list when a sibling rule changes the document accent', async () => {
+	const style = document.createElement('style');
+	style.textContent = 'article{background:white} button:nth-child(odd){background:red}';
+	document.head.append(style);
+	try {
+		const { list, sibling } = fixture();
+		const original = getComputedStyle(sibling).backgroundColor;
+		list.append(document.createElement('button'), document.createElement('button'));
+		await Promise.resolve();
+		const incremental = getComputedStyle(sibling).backgroundColor;
+		expect(incremental).not.toBe(original);
+		page.apply(defaults);
+		expect(getComputedStyle(sibling).backgroundColor).toBe(incremental);
+	} finally {
+		style.remove();
+	}
 });
 
 it('batches mixed mutations and additions arriving while a frame is pending', async () => {
