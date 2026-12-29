@@ -1,6 +1,6 @@
 # Rendering engine decisions
 
-The renderer uses selector rules for eligible document-wide updates and browser-resolved inputs for other cases. It separates background confidence from DOM traversal. See the [extension guide](../../README.md) for current behavior and the [implementation report](implementation-results.md) for measured results and remaining limits.
+The renderer tries selector rules first, batches local corrections and still uses browser-resolved conversion for unsupported documents. It separates background confidence from DOM traversal. See the [extension guide](../../README.md) for current behavior and the [implementation report](implementation-results.md) for measured results and remaining limits.
 
 | Accepted design record                                              | Decision                                                                                    |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -20,6 +20,6 @@ The following decisions document the browser probes and the subset implemented i
 | [0009 · Opaque sheets](0009-opaque-sheets.md)             | Check resolved effects without polling the entire document for each sample.    |
 | [0010 · Animation ownership](0010-animation-ownership.md) | Preserve the timeline and avoid remapping a shared animation for one consumer. |
 
-[0011 · Rendering fast paths](0011-rendering-fast-paths.md) proposes criteria for skipping work, with examples from Hono and Elysia. [0012 · Selector rendering](0012-selector-rendering.md) describes when Chrome handles changes directly and when the renderer falls back to per-element conversion.
+[0011 · Rendering fast paths](0011-rendering-fast-paths.md) proposes criteria for skipping work, with examples from Hono and Elysia. [0012 · Selector rendering](0012-selector-rendering.md) records the first trial. [0013 · Batched corrections](0013-batched-corrections.md) defines the publication budget and remaining migration work.
 
 [Browser findings](browser-findings.md) cover cascade, color expressions and DevTools. [Chrome boundary probes](boundary-findings.md) cover extension access, background blending and the packaged baseline. The [validation plan](validation-plan.md) defines performance budgets and conditions for revisiting decisions.

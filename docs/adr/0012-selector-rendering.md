@@ -1,6 +1,6 @@
 # 0012 · Let Chrome update matching colors before resolving individual elements
 
-Status: Implemented for a subset of document-wide dependencies. Revises [0005](0005-rule-dependencies.md) and [0011](0011-rendering-fast-paths.md). The existing element renderer remains the fallback.
+Status: Initial implementation, revised by [0013](0013-batched-corrections.md). Revises [0005](0005-rule-dependencies.md) and [0011](0011-rendering-fast-paths.md).
 
 ## Decision
 
