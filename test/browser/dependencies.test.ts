@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { colorReader } from '../../src/adapters/dom/colors';
 import { createPage } from '../../src/adapters/dom/page';
 import { transitionTargets } from '../../src/adapters/dom/transitions';
 import { defaults } from '../../src/domain/palette';
@@ -44,7 +45,7 @@ it('converts generated text against its own surface and restores the original st
 		article::after{content:' ';background:linear-gradient(white,red);color:navy}`);
 	const before = () => getComputedStyle(item, '::before');
 	expect(before().backgroundColor).toBe(dark);
-	expect(before().color).toBe('rgb(232, 232, 232)');
+	expect(colorReader()(before().color)?.color).toEqual([232, 232, 232]);
 	expect(getComputedStyle(item, '::after').color).toBe('rgb(0, 0, 128)');
 	item.className = 'active';
 	await vi.waitFor(() => expect(before().backgroundColor).toBe(red));
@@ -79,15 +80,20 @@ it('resolves readable imported rules after a CSSOM-only edit', async () => {
 
 it('ignores unrelated animations, generated box transitions and missing keyframes', () => {
 	const style = document.createElement('style');
-	style.textContent = `article, article::before { transition: color 10s; color:black }
-		article::before {content:'badge'} article.hot {color:blue} article.hot::before {color:red}`;
+	style.textContent = `article, article::before { transition: color 10s,background-color 10s; color:black;background:white }
+		article::before {content:'badge'} article.hot {color:blue;background:red} article.hot::before {color:red}`;
 	const item = document.createElement('article');
 	document.body.append(style, item);
 	expect(getComputedStyle(item, '::before').color).toBe('rgb(0, 0, 0)');
 	item.animate([{ transform: 'none' }, { transform: 'translateX(30px)' }], 10000);
 	item.className = 'hot';
 	const targets = transitionTargets(document);
-	expect(targets.get(item)).toEqual(new Map([['color', 'rgb(0, 0, 255)']]));
+	expect(targets.get(item)).toEqual(
+		new Map([
+			['color', 'rgb(0, 0, 255)'],
+			['background-color', 'rgb(255, 0, 0)'],
+		])
+	);
 	vi.spyOn(KeyframeEffect.prototype, 'getKeyframes').mockReturnValue([]);
 	expect(transitionTargets(document).size).toBe(0);
 });
@@ -105,6 +111,7 @@ it('uses transition targets instead of converting an intermediate display color 
 	await vi.waitFor(() => expect(colors()[0]).toBe(red));
 	await Promise.all(item.getAnimations().map((animation) => animation.finished));
 	const incremental = colors();
+	expect(incremental[2]).not.toBe('rgb(128, 128, 0)');
 	page.restore();
 	await vi.waitFor(() => expect(colors()[0]).toBe('rgb(255, 0, 0)'));
 	page.apply(defaults);
@@ -123,13 +130,13 @@ it('tracks a container resized by an adjacent flex item, not a viewport event', 
 	main.append(aside, section);
 	document.body.append(style, main);
 	const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
-	const unobserve = vi.spyOn(ResizeObserver.prototype, 'unobserve');
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
 	page.apply(defaults);
 	expect(getComputedStyle(item).backgroundColor).toBe(dark);
-	expect(observe.mock.calls.map(([node]) => node)).toEqual([section]);
+	writes.mockClear();
 	aside.style.width = '300px';
-	await vi.waitFor(() => expect(getComputedStyle(item).backgroundColor).toBe(red));
-	unobserve.mockClear();
-	section.remove();
-	await vi.waitFor(() => expect(unobserve).toHaveBeenCalledWith(section));
+	expect(getComputedStyle(item).backgroundColor).toBe(red);
+	await new Promise(requestAnimationFrame);
+	expect(observe).not.toHaveBeenCalled();
+	expect(writes).not.toHaveBeenCalled();
 });

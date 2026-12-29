@@ -1,7 +1,17 @@
 import type { Tuning } from '../../domain/palette';
+import { colorReader, inferAccent } from './colors';
 import { inlineCorrections } from './inline-corrections';
 import { watchCoverage } from './rule-coverage';
 import { compileRules } from './rule-palette';
+
+function changesControls(record: MutationRecord) {
+	const controls = 'a[href],button,[role="button"]';
+	for (const node of [...record.addedNodes, ...record.removedNodes]) {
+		if (node instanceof Element && (node.matches(controls) || node.querySelector(controls)))
+			return true;
+	}
+	return false;
+}
 
 function changedInputs(
 	records: MutationRecord[],
@@ -75,10 +85,14 @@ export function renderRules(
 		if (animated.has(event.animationName)) refresh();
 	}
 	if (animated.size) doc.addEventListener('animationstart', started, true);
+	// Compare displayed accents only to detect a change. Recompile from author colors.
+	const displayedAccent = () => inferAccent(doc, colorReader())?.join();
+	const initialAccent = displayedAccent();
 	const observer = new MutationObserver((records) => {
 		const inputs = records.filter((record) => record.attributeName !== attribute);
 		if (!inputs.length) return;
 		if (changedInputs(inputs, corrections)) return refresh();
+		if (inputs.some(changesControls) && displayedAccent() !== initialAccent) return refresh();
 		corrections.publish();
 		coverage?.schedule();
 	});

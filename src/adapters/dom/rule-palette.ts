@@ -1,5 +1,6 @@
 import { colorTransform, luminance, recolor, type RGB, type Tuning } from '../../domain/palette';
-import { colorReader } from './colors';
+import { blend } from '../../domain/theme';
+import { colorReader, inferAccent } from './colors';
 import { sources } from './stylesheets';
 
 const black: RGB = [0, 0, 0];
@@ -7,13 +8,12 @@ const white: RGB = [255, 255, 255];
 
 type PaintRole = 'page' | 'surface' | 'text';
 
-export function needsBackdrop(style: CSSStyleDeclaration) {
+function needsBackdrop(style: CSSStyleDeclaration) {
 	return Boolean(
 		(style.backgroundImage && style.backgroundImage !== 'none') ||
 		style.opacity ||
 		style.maskImage ||
-		style.mixBlendMode ||
-		style.borderStyle
+		style.mixBlendMode
 	);
 }
 
@@ -29,7 +29,18 @@ function rgb(color: RGB) {
 
 export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tuning) {
 	const read = colorReader();
-	const canvas = recolor(white, 'page', black, tuning);
+	const accent = inferAccent(doc, read);
+	function background(source: RGB, role: 'page' | 'surface') {
+		const mapped = recolor(source, role, black, tuning);
+		if (
+			!accent ||
+			(role === 'page' && tuning.oled) ||
+			Math.max(...source) - Math.min(...source) >= 12
+		)
+			return mapped;
+		return blend(accent, mapped, (0.03 * tuning.saturation) / 100);
+	}
+	const canvas = background(white, 'page');
 	const backgrounds = new Set(['rgba(0, 0, 0, 0)', rgb(canvas)]);
 	const inks = new Set<string>();
 	let brightest = canvas;
@@ -38,7 +49,7 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 	const animated = new Set<string>();
 	// A later rule may supply the surface without declaring the ink again.
 	// Defer literal text conversion until all possible surfaces are known.
-	const parts: Array<string | RGB> = [];
+	const parts: Array<string | { color: RGB; role: 'text' | 'border' }> = [];
 
 	function declaration(value: string, role: PaintRole, priority: string) {
 		if (!value) return;
@@ -60,9 +71,9 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 				parts.push(`${property}:${value}${end}`);
 				return;
 			}
-			if (role === 'text') parts.push('color:', source.color, end);
+			if (role === 'text') parts.push('color:', { color: source.color, role }, end);
 			else {
-				const surface = recolor(source.color, role, black, tuning);
+				const surface = background(source.color, role);
 				backgrounds.add(rgb(surface));
 				if (luminance(surface) > luminance(brightest)) brightest = surface;
 				parts.push(`background-color:${rgb(surface)}${end}`);
@@ -106,10 +117,11 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 			if (!(rule instanceof CSSStyleRule) || rule.cssRules.length) return false;
 			const { style, selectorText } = rule;
 			if (style.getPropertyValue('all')) return false;
+			if (needsBackdrop(style) && /::?(before|after)\b/.test(selectorText)) continue;
 			verify ||= needsBackdrop(style);
 			const variable = /^var\(--[\w-]+\)$/.test(style.background);
 			const fill = variable ? style.background : style.backgroundColor;
-			if (!fill && !style.color) continue;
+			if (!fill && !style.color && !style.borderColor && !style.borderStyle) continue;
 			const role = /^(html|body|:root)$/.test(selectorText) ? 'page' : 'surface';
 			parts.push(`${selectorText}{`);
 			declaration(style.color, 'text', style.getPropertyPriority('color'));
@@ -118,6 +130,18 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 				role,
 				style.getPropertyPriority(variable ? 'background' : 'background-color')
 			);
+			for (const side of ['top', 'right', 'bottom', 'left']) {
+				const property = `border-${side}-color`;
+				const value = style.getPropertyValue(property);
+				if (!value || value === 'currentcolor') continue;
+				const color = read(value);
+				if (color?.alpha !== 1) continue;
+				parts.push(
+					`${property}:`,
+					{ color: color.color, role: 'border' },
+					style.getPropertyPriority(property) ? '!important;' : ';'
+				);
+			}
 			parts.push('}');
 		}
 		return true;
@@ -136,13 +160,17 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 	}
 	if (!mapped) return;
 
-	function ink(color: RGB) {
-		const result = rgb(recolor(color, 'text', brightest, tuning));
-		inks.add(result);
+	function ink(color: RGB, role: 'text' | 'border' = 'text') {
+		const result = rgb(recolor(color, role, brightest, tuning));
+		if (role === 'text') inks.add(result);
 		return result;
 	}
 
 	const root = `:where(html){color-scheme:dark;background-color:${rgb(canvas)};color:${ink(black)}}`;
-	const css = root + parts.map((part) => (typeof part === 'string' ? part : ink(part))).join('');
+	const css =
+		root +
+		parts
+			.map((part) => (typeof part === 'string' ? part : ink(part.color, part.role)))
+			.join('');
 	return { css, verify, backgrounds, inks, animated, brightest };
 }

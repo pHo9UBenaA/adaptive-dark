@@ -119,13 +119,9 @@ export function createPage(doc: Document): Page {
 		}
 
 		try {
-			const hints = dependencies(doc, sheet);
-			const rules =
-				hints.mutationScope === 'document'
-					? renderRules(doc, sheet, tuning, refresh, attribute)
-					: undefined;
+			const rules = renderRules(doc, sheet, tuning, refresh, attribute);
 			if (rules) scopes.set(doc, rules);
-			else applyResolved(tuning, hints);
+			else applyResolved(tuning, dependencies(doc, sheet));
 			stopSheets = watchStylesheets(
 				doc,
 				() => scopes.keys(),

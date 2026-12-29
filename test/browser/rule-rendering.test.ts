@@ -575,6 +575,61 @@ it.each([
 	expect(getComputedStyle(first).backgroundColor).toBe(expected);
 });
 
+it('tints neutral surfaces but preserves OLED black and colors at the chroma boundary', () => {
+	const button = document.createElement('button');
+	document.body.append(button, button.cloneNode());
+	const { first, middle } = list(
+		`button{background:red}article{background:white} article:nth-child(2){background:rgb(255,243,255)}`
+	);
+	const root = document.documentElement;
+	expect(getComputedStyle(root).backgroundColor).toBe('rgb(22, 15, 15)');
+	page.apply({ ...defaults, oled: true });
+	expect(getComputedStyle(root).backgroundColor).toBe('rgb(0, 0, 0)');
+	expect(getComputedStyle(first).backgroundColor).toBe('rgb(36, 28, 28)');
+	expect(colorReader()(getComputedStyle(middle).backgroundColor)?.color).toEqual(
+		recolor([255, 243, 255], 'surface', [0, 0, 0], defaults)
+	);
+	expect(getComputedStyle(button).backgroundColor).toBe(red);
+});
+
+it('keeps currentColor live and respects each border side and priority', () => {
+	const { first, middle } =
+		list(`article{background:white;color:black;border:1px solid black!important}
+	article:first-child{border-color:currentColor!important}
+	main{border:1px solid red}`);
+	const style = getComputedStyle(middle);
+	const border = recolor([0, 0, 0], 'border', [29, 29, 29], defaults);
+	for (const side of ['top', 'right', 'bottom', 'left']) {
+		const property = `border-${side}-color`;
+		expect(colorReader()(style.getPropertyValue(property))?.color).toEqual(border);
+		expect(getComputedStyle(first).getPropertyValue(property)).toBe(
+			getComputedStyle(first).color
+		);
+	}
+	const normal = document.adoptedStyleSheets[0]?.cssRules[3];
+	if (!(normal instanceof CSSStyleRule)) throw new Error('Expected main rule');
+	expect(normal.style.getPropertyPriority('border-top-color')).toBe('');
+});
+
+it('does not resample existing controls on unrelated insertions or republish a stable accent', async () => {
+	const button = document.createElement('button');
+	document.body.append(button);
+	const { main, first } = list('button{background:red}article{background:white}');
+	const reads = vi.spyOn(window, 'getComputedStyle');
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	main.append(document.createElement('span'));
+	await Promise.resolve();
+	expect(reads).not.toHaveBeenCalledWith(button);
+	main.append(document.createElement('a'));
+	main.append(button.cloneNode());
+	await Promise.resolve();
+	expect(getComputedStyle(first).backgroundColor).toBe('rgb(36, 28, 28)');
+	writes.mockClear();
+	main.append(button.cloneNode());
+	await Promise.resolve();
+	expect(writes).not.toHaveBeenCalled();
+});
+
 it('limits OLED black to the page and honors both levels of media conditions', () => {
 	const { first, style } = list(`:root {--fill:white} body {background-color:var(--fill)}
 		main:has(article) article{background:var(--fill)!important;color:black!important}

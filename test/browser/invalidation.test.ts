@@ -105,7 +105,7 @@ it('finishes a burst inside an animation frame before the next frame starts', as
 	expect(color).toBe('rgb(29, 29, 29)');
 	expect(reads).not.toHaveBeenCalledWith(first);
 	await new Promise(requestAnimationFrame);
-	expect(passes).toHaveBeenCalledTimes(1);
+	expect(passes).not.toHaveBeenCalled();
 });
 
 it('cancels both delivery paths if disabled during an insertion burst', async () => {
