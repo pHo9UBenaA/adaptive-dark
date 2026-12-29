@@ -2,13 +2,13 @@ import { contrast, luminance, meetsContrast } from '../../domain/palette';
 import { textOpacity } from '../../domain/theme';
 import { colorReader } from './colors';
 import type { Corrections } from './corrections';
+import type { compileRules } from './rule-palette';
 
 // Inherited variables and unreadable rules can change distant elements.
 // Inspect the displayed colors without suspending the output sheet.
 export function watchCoverage(
 	doc: Document,
-	backgrounds: ReadonlySet<string>,
-	inks: ReadonlySet<string>,
+	{ backgrounds, inks, opaque }: NonNullable<ReturnType<typeof compileRules>>,
 	corrections: Corrections,
 	refresh: () => void
 ) {
@@ -41,9 +41,16 @@ export function watchCoverage(
 			return false;
 		}
 		if (!known) {
-			if (!fill.startsWith('oklab(')) return true;
 			const surface = read(fill);
-			if (surface?.alpha !== 1 || luminance(surface.color) >= 0.18) return true;
+			if (
+				!fill.startsWith('oklab(') ||
+				surface?.alpha !== 1 ||
+				luminance(surface.color) >= 0.18
+			) {
+				if (!opaque) return true;
+				const backing = element.parentElement ? backdrop(element.parentElement) : undefined;
+				return !corrections.resolve(element, read, ink, backing ?? [0, 0, 0], fill);
+			}
 		}
 		const text = read(ink);
 		if (!text) {
@@ -51,7 +58,9 @@ export function watchCoverage(
 			return false;
 		}
 		const surface = backdrop(element);
-		if (!surface || !meetsContrast(contrast(text.color, surface), 'text')) return true;
+		if (!surface) return true;
+		if (!meetsContrast(contrast(text.color, surface), 'text'))
+			return !opaque || !corrections.resolve(element, read, ink, surface);
 		const minimum = textOpacity(text.color, surface, text.alpha);
 		if (minimum > text.alpha) return !corrections.raiseOpacity(element, style, minimum);
 		corrections.releaseInk(element);
@@ -82,21 +91,28 @@ export function watchCoverage(
 			pending = false;
 		}
 		const deadline = performance.now() + 2;
-		let count = 0;
 		// Returning from a for-of loop would close the generator between frames.
+		const batch: HTMLElement[] = [];
 		while (true) {
-			const next = scan.next();
-			if (next.done) break;
-			if (next.value.isConnected && uncovered(next.value)) {
-				refresh();
-				return;
+			batch.length = 0;
+			for (let count = 0; count < 128; count++) {
+				const next = scan.next();
+				if (next.done) {
+					scan = undefined;
+					break;
+				}
+				if (next.value.isConnected) batch.push(next.value);
 			}
-			if (++count % 128 === 0 && performance.now() >= deadline) {
+			if (opaque ? corrections.recheck(batch, uncovered) : batch.some(uncovered))
+				return refresh();
+			if (!scan) break;
+			if (performance.now() >= deadline) {
+				// Do not leave an already detected exception uncorrected across a paint.
+				corrections.publish();
 				frame = requestAnimationFrame(check);
 				return;
 			}
 		}
-		scan = undefined;
 		corrections.publish();
 		if (pending) schedule();
 	}

@@ -16,11 +16,11 @@ function changesControls(record: MutationRecord) {
 function changedInputs(records: MutationRecord[], corrections: Corrections) {
 	for (const record of records) {
 		if (record.target instanceof HTMLStyleElement) return true;
-		if (record.target instanceof Element) {
-			if (record.attributeName === 'style') {
-				if (!corrections.inlineChanged(record.target)) return true;
-			} else if (!corrections.inspect(record.target)) return true;
-		}
+		if (
+			record.target instanceof Element &&
+			!corrections.inspect(record.target, record.attributeName === 'style')
+		)
+			return true;
 		for (const node of record.removedNodes) {
 			if (!(node instanceof Element)) continue;
 			if (node.matches('style,link')) return true;
@@ -65,7 +65,7 @@ export function renderRules(
 	let coverage: ReturnType<typeof watchCoverage>;
 	try {
 		if (plan.verify) {
-			coverage = watchCoverage(doc, plan.backgrounds, plan.inks, corrections, refresh);
+			coverage = watchCoverage(doc, plan, corrections, refresh);
 			if (!coverage) {
 				corrections.stop();
 				doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((sheet) => sheet !== output);

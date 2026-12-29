@@ -50,6 +50,7 @@ export function compileRules(
 	const inks = new Set<string>();
 	let brightest = canvas;
 	let verify = false;
+	let opaque = false;
 	let mapped = false;
 	const animated = new Set<string>();
 	// A later rule may supply the surface without declaring the ink again.
@@ -165,6 +166,7 @@ export function compileRules(
 	for (const { sheet, entries } of sources(doc, output)) {
 		if (sheet.disabled) continue;
 		if (!entries) {
+			opaque = true;
 			verify = true;
 			continue;
 		}
@@ -189,5 +191,5 @@ export function compileRules(
 			.join('') +
 		`@property --${attribute}-background-color{syntax:'*';inherits:false;initial-value:transparent}` +
 		`@property --${attribute}-ink{syntax:'<color>';inherits:true;initial-value:${ink(black)}}`;
-	return { css, verify, backgrounds, inks, animated, brightest };
+	return { css, verify, opaque, backgrounds, inks, animated, brightest };
 }

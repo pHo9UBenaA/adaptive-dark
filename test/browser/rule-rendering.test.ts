@@ -469,6 +469,33 @@ it('resumes expensive checks and revisits earlier rows changed during the scan',
 	expect(getComputedStyle(first).backgroundColor).toBe(red);
 });
 
+it('limits opaque readback to one slice and restores markers before yielding', async () => {
+	const rows = Array.from({ length: 160 }, () => document.createElement('aside'));
+	document.body.append(...rows);
+	const { first } = withOpaque('aside {background:white;color:black}');
+	const last = rows.at(-1);
+	if (!last) throw new Error('Missing row');
+	const check = (row: Element) => {
+		expect(getComputedStyle(row).backgroundColor).toBe(dark);
+		expect(getComputedStyle(row).color).toBe('rgb(232, 232, 232)');
+	};
+	check(last);
+	const reads = vi.spyOn(window, 'getComputedStyle');
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	let clock = 0;
+	vi.spyOn(performance, 'now').mockImplementation(() => (clock += 2));
+	first.dispatchEvent(new Event('change'));
+	vi.advanceTimersByTime(16);
+	expect(reads).not.toHaveBeenCalledWith(last);
+	for (const row of rows) check(row);
+	reads.mockClear();
+	await Promise.resolve();
+	vi.advanceTimersByTime(16);
+	expect(reads).toHaveBeenCalledWith(last);
+	check(last);
+	expect(writes).not.toHaveBeenCalled();
+});
+
 it('does not check mixed sheets while hidden', () => {
 	const { first } = withOpaque('.unused {color:blue}');
 	const reads = vi.spyOn(window, 'getComputedStyle');
@@ -519,10 +546,18 @@ it.each([
 ])('remaps an uncovered %s surface even if the existing text is legible', (fill, ink) => {
 	const { first } = withOpaque(`main article {background:${fill};color:${ink}}`);
 	expect(first.getAttributeNames().some((name) => name.startsWith('data-ad-'))).toBe(true);
-	expect(document.adoptedStyleSheets).toHaveLength(1);
-	for (const rule of document.adoptedStyleSheets[0]?.cssRules ?? []) {
-		if (rule instanceof CSSStyleRule) expect(rule.selectorText).not.toContain(':has(');
-	}
+	expect(document.adoptedStyleSheets).toHaveLength(2);
+	expect(
+		Array.from(document.adoptedStyleSheets[0]?.cssRules ?? []).some((rule) =>
+			rule.cssText.includes(':has(')
+		)
+	).toBe(true);
+	const read = colorReader();
+	const original = read(fill);
+	if (!original) throw new Error('Expected a surface');
+	const actual = read(getComputedStyle(first).backgroundColor);
+	expect(actual?.color).toEqual(recolor(original.color, 'surface', [0, 0, 0], defaults));
+	expect(actual?.alpha).toBeCloseTo(original.alpha, 2);
 });
 
 it('reads known mixed-sheet colors without walking their ancestors for every row', () => {
@@ -533,7 +568,7 @@ it('reads known mixed-sheet colors without walking their ancestors for every row
 	expect(reads.mock.calls.filter(([element]) => element === main)).toHaveLength(1);
 });
 
-it('falls back for an actual opaque body color, preserving other adopted sheets', () => {
+it('corrects an opaque body color, preserving other adopted sheets', () => {
 	const other = new CSSStyleSheet();
 	document.adoptedStyleSheets.push(other);
 	try {
@@ -566,6 +601,20 @@ it('keeps readable foreign ink but corrects an unreadable foreground when it app
 	expect(getComputedStyle(first).color).toBe('rgb(232, 232, 232)');
 });
 
+it('withdraws a contrast correction when foreign ink becomes readable again', async () => {
+	const { first, middle } = withOpaque(
+		'main article:first-child{color:black} main article:first-child.ok{color:white}'
+	);
+	expect(getComputedStyle(first).color).toBe('rgb(232, 232, 232)');
+	first.toggleAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
+	first.className = 'ok';
+	await Promise.resolve();
+	vi.advanceTimersByTime(40);
+	expect(getComputedStyle(first).color).toBe(white);
+	expect(first.getAttributeNames().sort()).toEqual(['aria-current', 'class']);
+});
+
 it('leaves opaque images under author control', () => {
 	const { first } = withOpaque('main article {background-image:linear-gradient(white,red)}');
 	expect(getComputedStyle(first).backgroundColor).toBe(white);
@@ -585,10 +634,18 @@ it('keeps CSS rendering until an opaque rule actually changes a distant surface'
 	await Promise.resolve();
 	vi.advanceTimersByTime(40);
 	expect(getComputedStyle(last).backgroundColor).toBe(red);
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	first.removeAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(dark);
+	await Promise.resolve();
+	vi.advanceTimersByTime(40);
+	expect(writes).not.toHaveBeenCalled();
 	first.removeAttribute('open');
 	await Promise.resolve();
 	vi.advanceTimersByTime(900);
 	expect(getComputedStyle(last).backgroundColor).toBe(dark);
+	expect(last.getAttributeNames()).toEqual([]);
+	expect(document.adoptedStyleSheets).toHaveLength(1);
 	page.restore();
 	expect(getComputedStyle(last).backgroundColor).toBe(white);
 });
