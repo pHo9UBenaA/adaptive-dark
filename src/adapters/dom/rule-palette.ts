@@ -98,8 +98,17 @@ export function compileRules(
 		mapped = true;
 	}
 
-	function collect(entries: CSSRuleList): boolean {
+	function collect(entries: CSSRuleList, layered = false): boolean {
 		for (const rule of entries) {
+			// The author already established the order. Anonymous layers cannot be reopened.
+			if (rule instanceof CSSLayerStatementRule) continue;
+			if (rule instanceof CSSLayerBlockRule) {
+				if (!/^[\w.-]+$/.test(rule.name)) return false;
+				parts.push(`@layer ${rule.name}{`);
+				if (!collect(rule.cssRules, true)) return false;
+				parts.push('}');
+				continue;
+			}
 			if (
 				rule instanceof CSSMediaRule ||
 				rule instanceof CSSSupportsRule ||
@@ -110,12 +119,14 @@ export function compileRules(
 				if (rule instanceof CSSMediaRule) group = '@media';
 				if (rule instanceof CSSSupportsRule) group = '@supports';
 				parts.push(`${group} ${rule.conditionText}{`);
-				if (!collect(rule.cssRules)) return false;
+				if (!collect(rule.cssRules, layered)) return false;
 				parts.push('}');
 				continue;
 			}
 			if (
 				rule instanceof CSSFontFaceRule ||
+				rule instanceof CSSFontFeatureValuesRule ||
+				rule instanceof CSSCounterStyleRule ||
 				rule instanceof CSSPageRule ||
 				rule instanceof CSSPropertyRule
 			)
@@ -133,6 +144,13 @@ export function compileRules(
 			if (!(rule instanceof CSSStyleRule) || rule.cssRules.length) return false;
 			const { style, selectorText } = rule;
 			if (style.getPropertyValue('all')) return false;
+			// Layered important declarations outrank the unlayered correction sheet.
+			if (
+				layered &&
+				(style.getPropertyPriority('color') ||
+					style.getPropertyPriority('background-color'))
+			)
+				return false;
 			if (needsBackdrop(style) && /::?(before|after)\b/.test(selectorText)) continue;
 			verify ||= needsBackdrop(style);
 			const variable = /^var\(--[\w-]+\)$/.test(style.background);

@@ -886,6 +886,39 @@ it('keeps a dormant image rule cheap until the affected row is revealed', async 
 	expect(getComputedStyle(first).backgroundColor).toBe(white);
 });
 
+it('reopens named layers in the author order without duplicating unrelated at-rules', () => {
+	const { first, middle } = list(`
+		@font-feature-values Example { @styleset { fancy:1 } }
+		@counter-style stars {system:cyclic;symbols:'*';suffix:' '}
+		@layer reset, theme;
+		@layer theme { @layer base { article {background:white;color:black} } }
+		@layer reset { article {background:red} }
+		@media screen { @layer theme.base {article.hot {background:red}} }
+		@media print { @layer theme.base {article.hot {background:white}} }
+		article:nth-child(2){background:white}`);
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+	first.className = 'hot';
+	middle.className = 'hot';
+	expect(getComputedStyle(first).backgroundColor).toBe(red);
+	expect(getComputedStyle(middle).backgroundColor).toBe(dark);
+	const output = document.adoptedStyleSheets.at(-1);
+	expect(
+		Array.from(output?.cssRules ?? []).some(
+			(rule) =>
+				rule instanceof CSSCounterStyleRule || rule instanceof CSSFontFeatureValuesRule
+		)
+	).toBe(false);
+	page.restore();
+	expect(getComputedStyle(first).backgroundColor).toBe('rgb(255, 0, 0)');
+});
+
+it('does not assign an anonymous layer a new position relative to named layers', () => {
+	const { first } = list(
+		'@layer {article{background:red}} @layer brand{article{background:white}}'
+	);
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+});
+
 it('does not let a conditional layer invalidate only part of the selector plan', () => {
 	const { first } = list(
 		`${listRules}@media screen {@layer active {article{color:red!important}}}`
