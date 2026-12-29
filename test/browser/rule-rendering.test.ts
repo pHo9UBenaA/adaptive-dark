@@ -224,9 +224,49 @@ it.each([
 	const panel = document.createElement('section');
 	panel.style.cssText = `background:white;color:black;${effect}`;
 	document.body.append(panel);
-	list();
+	const { first, middle } = list();
+	first.toggleAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
 	expect(getComputedStyle(panel).backgroundColor).toBe(white);
 	expect(getComputedStyle(panel).color).toBe('rgb(0, 0, 0)');
+});
+
+it('preserves inherited author ink for an inline image and restores selector colors on removal', async () => {
+	const { first, middle } = list(
+		'main {color:navy} article{background:white} article.active{background:red}'
+	);
+	first.style.backgroundImage = 'url("data:,")';
+	await Promise.resolve();
+	expect(getComputedStyle(first).backgroundColor).toBe(white);
+	expect(getComputedStyle(first).color).toBe('rgb(0, 0, 128)');
+	middle.className = 'active';
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
+	first.removeAttribute('style');
+	await Promise.resolve();
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+	expect(getComputedStyle(first).color).not.toBe('rgb(0, 0, 128)');
+});
+
+it('keeps a locked inline ink and does not inherit a parent surface through an image', () => {
+	const badge = document.createElement('span');
+	badge.style.cssText = 'background-image:url("data:,");color:navy';
+	const panel = document.createElement('section');
+	panel.append(badge);
+	document.body.append(panel);
+	list(`${listRules}section{background:white;color:black}`);
+	expect(getComputedStyle(panel).backgroundColor).toBe(dark);
+	expect(getComputedStyle(badge).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+	expect(getComputedStyle(badge).color).toBe('rgb(0, 0, 128)');
+});
+
+it('does not treat a compositing group as a single image label', () => {
+	const panel = document.createElement('section');
+	const label = document.createElement('span');
+	panel.append(label);
+	document.body.append(panel);
+	list(`${listRules}section{opacity:.5} span{background:white;color:navy}`);
+	expect(getComputedStyle(label).backgroundColor).toBe(white);
+	expect(getComputedStyle(label).color).toBe('rgb(0, 0, 128)');
 });
 
 it('resolves inline references in their own environment', () => {
@@ -235,6 +275,37 @@ it('resolves inline references in their own environment', () => {
 	document.body.append(panel);
 	list();
 	expect(getComputedStyle(panel).backgroundColor).toBe(red);
+});
+
+it('publishes one correction for inline paint and image-backed labels while keeping other rows live', async () => {
+	vi.useFakeTimers();
+	const panel = document.createElement('section');
+	panel.style.background = 'blue';
+	document.body.append(panel);
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	const { first, middle } = list(`${listRules}
+		article:first-child {background-image:linear-gradient(white,red)}
+		article:first-child.hot {color:navy;background-color:ivory}
+		article:first-child.plain {background-image:none}`);
+	expect(writes).toHaveBeenCalledTimes(2);
+	expect(getComputedStyle(first).backgroundColor).toBe(white);
+	expect(getComputedStyle(first).color).toBe('rgb(0, 0, 0)');
+	writes.mockClear();
+	first.toggleAttribute('aria-current');
+	first.className = 'hot';
+	expect(getComputedStyle(first).backgroundColor).toBe('rgb(255, 255, 240)');
+	expect(getComputedStyle(first).color).toBe('rgb(0, 0, 128)');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
+	await Promise.resolve();
+	vi.advanceTimersByTime(40);
+	expect(writes).not.toHaveBeenCalled();
+	first.className = 'plain';
+	await Promise.resolve();
+	vi.advanceTimersByTime(40);
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+	expect(writes).toHaveBeenCalledOnce();
+	page.restore();
+	expect(first.getAttributeNames().sort()).toEqual(['aria-current', 'class']);
 });
 
 it('retires provisional bindings when an unrelated image needs author colors', () => {
@@ -749,7 +820,11 @@ it.each([
 	'mask-image:linear-gradient(white,red)',
 	'mix-blend-mode:multiply',
 ])('keeps author pairs for %s', (effect) => {
-	const { middle } = list(`${listRules}article{${effect}}`);
+	const { first, middle } = list(
+		`${listRules}article:nth-child(2){${effect}}article.hot{background:red}`
+	);
+	first.className = 'hot';
+	expect(getComputedStyle(first).backgroundColor).toBe(red);
 	expect(getComputedStyle(middle).backgroundColor).toBe(white);
 	expect(getComputedStyle(middle).color).toBe('rgb(0, 0, 0)');
 });

@@ -27,7 +27,12 @@ function rgb(color: RGB) {
 	return `rgb(${color.join(', ')})`;
 }
 
-export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tuning) {
+export function compileRules(
+	doc: Document,
+	output: CSSStyleSheet,
+	tuning: Tuning,
+	attribute: string
+) {
 	const read = colorReader();
 	const accent = inferAccent(doc, read);
 	function background(source: RGB, role: 'page' | 'surface') {
@@ -55,6 +60,8 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 		if (!value) return;
 		const property = role === 'text' ? 'color' : 'background-color';
 		const end = priority ? '!important;' : ';';
+		// Preserve the live author pair for labels over images. Ink inherits, fill does not.
+		parts.push(`--${attribute}-${property}:${value}${end}`);
 		if (value === 'currentcolor') {
 			// Keep the reference live. Canvas would resolve it as black outside the element.
 			verify = true;
@@ -171,6 +178,7 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 		root +
 		parts
 			.map((part) => (typeof part === 'string' ? part : ink(part.color, part.role)))
-			.join('');
+			.join('') +
+		`@property --${attribute}-background-color{syntax:'*';inherits:false;initial-value:transparent}`;
 	return { css, verify, backgrounds, inks, animated, brightest };
 }

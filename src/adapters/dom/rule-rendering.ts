@@ -1,6 +1,6 @@
 import type { Tuning } from '../../domain/palette';
 import { colorReader, inferAccent } from './colors';
-import { inlineCorrections } from './inline-corrections';
+import { type Corrections, createCorrections } from './corrections';
 import { watchCoverage } from './rule-coverage';
 import { compileRules } from './rule-palette';
 
@@ -13,18 +13,14 @@ function changesControls(record: MutationRecord) {
 	return false;
 }
 
-function changedInputs(
-	records: MutationRecord[],
-	corrections: ReturnType<typeof inlineCorrections>
-) {
+function changedInputs(records: MutationRecord[], corrections: Corrections) {
 	for (const record of records) {
 		if (record.target instanceof HTMLStyleElement) return true;
-		if (
-			record.type === 'attributes' &&
-			record.target instanceof Element &&
-			!corrections.inspect(record.target)
-		)
-			return true;
+		if (record.target instanceof Element) {
+			if (record.attributeName === 'style') {
+				if (!corrections.inlineChanged(record.target)) return true;
+			} else if (!corrections.inspect(record.target)) return true;
+		}
 		for (const node of record.removedNodes) {
 			if (!(node instanceof Element)) continue;
 			if (node.matches('style,link')) return true;
@@ -49,7 +45,7 @@ export function renderRules(
 	refresh: () => void,
 	attribute: string
 ) {
-	const plan = compileRules(doc, output, tuning);
+	const plan = compileRules(doc, output, tuning, attribute);
 	if (!plan) return;
 	const { animated } = plan;
 	if (
@@ -62,22 +58,23 @@ export function renderRules(
 			)
 	)
 		return;
-	const corrections = inlineCorrections(doc, attribute, plan.brightest, tuning);
+	const corrections = createCorrections(doc, attribute, plan.brightest, tuning);
 	if (!corrections.tree(doc.documentElement)) return;
 	output.replaceSync(plan.css);
 	doc.adoptedStyleSheets.push(output);
 	let coverage: ReturnType<typeof watchCoverage>;
 	try {
-		corrections.publish();
 		if (plan.verify) {
-			coverage = watchCoverage(doc, plan.backgrounds, plan.inks, corrections.covers, refresh);
+			coverage = watchCoverage(doc, plan.backgrounds, plan.inks, corrections, refresh);
 			if (!coverage) {
 				corrections.stop();
 				doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((sheet) => sheet !== output);
 				return;
 			}
 		}
+		corrections.publish();
 	} catch (error) {
+		coverage?.stop();
 		corrections.stop();
 		throw error;
 	}

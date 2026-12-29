@@ -1,5 +1,6 @@
 import { contrast, luminance, meetsContrast, type RGB } from '../../domain/palette';
 import { colorReader } from './colors';
+import type { Corrections } from './corrections';
 
 // Inherited variables and unreadable rules can change distant elements.
 // Inspect the displayed colors without suspending the output sheet.
@@ -7,7 +8,7 @@ export function watchCoverage(
 	doc: Document,
 	backgrounds: ReadonlySet<string>,
 	inks: ReadonlySet<string>,
-	corrected: (node: Element, fill: string) => boolean,
+	corrections: Corrections,
 	refresh: () => void
 ) {
 	let read = colorReader();
@@ -19,7 +20,7 @@ export function watchCoverage(
 		return false;
 	}
 
-	function uncovered(element: Element) {
+	function uncovered(element: HTMLElement) {
 		const style = getComputedStyle(element);
 		if (style.display === 'none') return false;
 		if (
@@ -27,11 +28,13 @@ export function watchCoverage(
 			style.backgroundImage !== 'none' ||
 			style.maskImage !== 'none' ||
 			style.mixBlendMode !== 'normal'
-		)
-			return true;
+		) {
+			return !corrections.protect(element);
+		}
+		if (corrections.covered(element)) return false;
 		const fill = style.backgroundColor;
 		const ink = style.color;
-		const known = backgrounds.has(fill) || corrected(element, fill);
+		const known = backgrounds.has(fill);
 		if (known && inks.has(ink)) return false;
 		if (!known) {
 			if (!fill.startsWith('oklab(')) return true;
@@ -81,6 +84,7 @@ export function watchCoverage(
 			}
 		}
 		scan = undefined;
+		corrections.publish();
 		if (pending) schedule();
 	}
 

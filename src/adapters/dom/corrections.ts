@@ -9,25 +9,26 @@ function rgb(color: RGB) {
 	return `rgb(${color.join(', ')})`;
 }
 
-// Read the declaration, not the displayed color: an earlier correction may still win.
-function inlinePaint(node: HTMLElement, brightest: RGB, tuning: Tuning) {
-	const { style } = node;
-	if (
+function needsProtection(style: CSSStyleDeclaration) {
+	return Boolean(
 		(style.backgroundImage && style.backgroundImage !== 'none') ||
 		(style.opacity && style.opacity !== '1') ||
 		style.maskImage ||
 		style.mixBlendMode ||
-		(style.background && !style.backgroundColor) ||
 		style.getPropertyPriority('color') ||
 		style.getPropertyPriority('background-color')
-	)
-		return;
+	);
+}
+
+// Read the declaration, not the displayed color: an earlier correction may still win.
+function inlinePaint(node: HTMLElement, brightest: RGB, tuning: Tuning) {
+	const { style } = node;
+	if (style.background && !style.backgroundColor) return;
 	const read = colorReader();
 	const literal = (value: string) =>
 		/currentcolor|var\(|light-dark\(/i.test(value) ? undefined : read(value);
 	const declarations: string[] = [];
 	let surface = brightest;
-	let fill = '';
 	if (style.backgroundColor && style.backgroundColor !== 'transparent') {
 		const source = literal(style.backgroundColor);
 		if (source?.alpha !== 1) return;
@@ -36,8 +37,7 @@ function inlinePaint(node: HTMLElement, brightest: RGB, tuning: Tuning) {
 				? 'page'
 				: 'surface';
 		surface = recolor(source.color, role, black, tuning);
-		fill = rgb(surface);
-		declarations.push(`background-color:${fill}!important`);
+		declarations.push(`background-color:${rgb(surface)}!important`);
 	}
 	if (style.color && style.color !== 'transparent') {
 		const source = literal(style.color);
@@ -54,34 +54,56 @@ function inlinePaint(node: HTMLElement, brightest: RGB, tuning: Tuning) {
 			`${property}:${rgb(recolor(source.color, 'border', surface, tuning))}!important`
 		);
 	}
-	return { rule: declarations.join(';'), fill };
+	return declarations.join(';');
 }
 
-export function inlineCorrections(
+export function createCorrections(
 	doc: Document,
 	attribute: string,
 	brightest: RGB,
 	tuning: Tuning
 ) {
 	const sheet = auxiliarySheet();
-	const bindings = new Map<Element, { id: string; rule: string; fill: string }>();
+	const bindings = new Map<Element, { id: string; rule: string }>();
+	const protectedLabels = new WeakSet<Element>();
 	let serial = 0;
 	let dirty = false;
 
-	function inspect(node: Element) {
-		if (node.shadowRoot || node.matches('dialog,[role=dialog],[popover]')) return false;
-		if (!(node instanceof HTMLElement)) return true;
+	function bind(node: Element, rule: string) {
 		const old = bindings.get(node);
-		if (!old && !node.hasAttribute('style')) return true;
-		const paint = inlinePaint(node, brightest, tuning);
-		if (!paint) return false;
-		if (paint.rule === (old?.rule ?? '')) return true;
+		if (rule === (old?.rule ?? '')) return;
 		dirty = true;
-		if (paint.rule) bindings.set(node, { ...paint, id: old?.id ?? String(++serial) });
+		if (rule) bindings.set(node, { rule, id: old?.id ?? String(++serial) });
 		else {
 			bindings.delete(node);
 			node.removeAttribute(attribute);
 		}
+	}
+
+	function protect(node: HTMLElement) {
+		// Page canvases and compositing groups need a backing shared by multiple boxes.
+		if (node === doc.body || node === doc.documentElement || node.childElementCount)
+			return false;
+		const pair: string[] = [];
+		if (!node.style.color) pair.push(`color:var(--${attribute}-color,black)!important`);
+		if (!node.style.backgroundColor)
+			pair.push(`background-color:var(--${attribute}-background-color)!important`);
+		protectedLabels.add(node);
+		bind(node, pair.join(';'));
+		return true;
+	}
+
+	function inspect(node: Element) {
+		if (node.shadowRoot || node.matches('dialog,[role=dialog],[popover]')) return false;
+		if (!(node instanceof HTMLElement)) return true;
+		if (!node.hasAttribute('style')) {
+			if (!protectedLabels.has(node)) bind(node, '');
+			return true;
+		}
+		if (needsProtection(node.style) || protectedLabels.has(node)) return protect(node);
+		const rule = inlinePaint(node, brightest, tuning);
+		if (rule === undefined) return false;
+		bind(node, rule);
 		return true;
 	}
 
@@ -94,9 +116,8 @@ export function inlineCorrections(
 	function forget(root: Element) {
 		for (const node of bindings.keys()) {
 			if (!root.contains(node)) continue;
-			bindings.delete(node);
-			node.removeAttribute(attribute);
-			dirty = true;
+			protectedLabels.delete(node);
+			bind(node, '');
 		}
 	}
 
@@ -122,7 +143,15 @@ export function inlineCorrections(
 		inspect,
 		forget,
 		publish,
-		covers: (node: Element, fill: string) => bindings.get(node)?.fill === fill,
+		protect,
+		inlineChanged(node: Element) {
+			protectedLabels.delete(node);
+			return inspect(node);
+		},
+		covered(node: Element) {
+			if (protectedLabels.delete(node)) return inspect(node);
+			return bindings.has(node);
+		},
 		stop() {
 			detach();
 			for (const node of bindings.keys()) node.removeAttribute(attribute);
@@ -130,3 +159,5 @@ export function inlineCorrections(
 		},
 	};
 }
+
+export type Corrections = ReturnType<typeof createCorrections>;
