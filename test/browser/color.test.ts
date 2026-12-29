@@ -29,6 +29,8 @@ it('keeps the same OKLab channels when opacity is too low for 8-bit premultiplic
 		expect(read(`oklab(0.93 0 0 / ${alpha})`)).toEqual({ color, alpha });
 	}
 	expect(read('oklab(0.93 0 0 / 0)')).toBeUndefined();
+	expect(read('prefix oklab(0.93 0 0 / 0.1)')).toBeUndefined();
+	expect(read('oklab(0.93 0 0 / 0.1) invalid')).toBeUndefined();
 });
 
 it('tints neutrals from repeated action colors without tinting OLED black', () => {

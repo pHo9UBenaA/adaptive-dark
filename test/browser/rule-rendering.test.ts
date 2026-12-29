@@ -81,10 +81,13 @@ it('keeps the active palette during title and script updates but rechecks the th
 		title.textContent = 'Inbox';
 		script.remove();
 		await Promise.resolve();
+		if (title.firstChild) title.firstChild.textContent = 'Changed';
+		await Promise.resolve();
 		vi.advanceTimersByTime(40);
 		expect(refresh).not.toHaveBeenCalled();
 		expect(getComputedStyle(first).backgroundColor).toBe(dark);
-		document.head.append(theme);
+		document.head.append(script, theme);
+		if (title.firstChild) title.firstChild.textContent = 'Other';
 		await Promise.resolve();
 		vi.advanceTimersByTime(40);
 		expect(refresh).toHaveBeenCalledOnce();
@@ -93,6 +96,17 @@ it('keeps the active palette during title and script updates but rechecks the th
 		script.remove();
 		theme.remove();
 	}
+});
+
+it('does not leak print conditions or classify descendant selectors as the canvas', () => {
+	const print = document.createElement('style');
+	print.media = 'print';
+	print.textContent = 'body main {background:red!important}';
+	document.body.append(print);
+	const { main, first } = list('body main {background:white} article.is-body {background:white}');
+	first.className = 'is-body';
+	expect(getComputedStyle(main).backgroundColor).toBe(dark);
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
 });
 
 it('keeps priority, screen conditions and page colors through stylesheet edits', async () => {
@@ -320,6 +334,23 @@ it('retires provisional bindings when an unrelated image needs author colors', (
 	expect(panel.getAttributeNames()).toEqual(['style']);
 });
 
+it('withdraws only its own preliminary sheet before resolving a group over an image', () => {
+	const other = new CSSStyleSheet();
+	document.adoptedStyleSheets.push(other);
+	try {
+		const { main, first } = list(
+			`${listRules} main {background-image:linear-gradient(white,red);color:navy}`
+		);
+		expect(getComputedStyle(main).color).toBe('rgb(0, 0, 128)');
+		expect(getComputedStyle(first).backgroundColor).toBe(dark);
+		expect(document.adoptedStyleSheets).toHaveLength(2);
+		page.restore();
+		expect(document.adoptedStyleSheets).toEqual([other]);
+	} finally {
+		document.adoptedStyleSheets = [];
+	}
+});
+
 it('rolls back both publications if the correction sheet fails', () => {
 	const badge = document.createElement('span');
 	badge.style.color = 'black';
@@ -329,7 +360,10 @@ it('rolls back both publications if the correction sheet fails', () => {
 		.mockImplementationOnce(() => {
 			throw new Error('correction failed');
 		});
-	expect(() => list()).toThrow('correction failed');
+	expect(() => list(`${listRules}.unused{opacity:.5}`)).toThrow('correction failed');
+	const requests = vi.spyOn(window, 'requestAnimationFrame');
+	badge.dispatchEvent(new Event('change'));
+	expect(requests).not.toHaveBeenCalled();
 	expect(document.adoptedStyleSheets).toHaveLength(0);
 	expect(badge.getAttributeNames()).toEqual(['style']);
 });
@@ -395,6 +429,23 @@ function withOpaque(css: string) {
 	});
 	return list();
 }
+
+it('does not schedule a second audit for the correction markers it just published', async () => {
+	const { first, middle } = withOpaque('main article.active{background:red}');
+	const requests = vi.spyOn(window, 'requestAnimationFrame');
+	first.className = 'active';
+	await Promise.resolve();
+	vi.advanceTimersByTime(20);
+	expect(getComputedStyle(first).backgroundColor).toBe(red);
+	requests.mockClear();
+	await Promise.resolve();
+	expect(requests).not.toHaveBeenCalled();
+	middle.style.backgroundColor = 'blue';
+	await Promise.resolve();
+	const release = vi.spyOn(middle, 'removeAttribute');
+	vi.advanceTimersByTime(20);
+	expect(release).not.toHaveBeenCalled();
+});
 
 it('checks mixed sheets once per frame and cancels pending checks on restore', () => {
 	const { first } = withOpaque('.unused {background:red}');
@@ -569,11 +620,26 @@ it('reads known mixed-sheet colors without walking their ancestors for every row
 });
 
 it('uses the planned parent surface for a child with independent foreign ink', () => {
-	const { first } = withOpaque(
+	const { first, middle } = withOpaque(
 		'main{background:white} main article:first-child{background:transparent;color:black}'
 	);
+	first.toggleAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
 	expect(getComputedStyle(first).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 	expect(getComputedStyle(first).color).toBe('rgb(232, 232, 232)');
+});
+
+it('does not retain an opacity correction when a selector becomes transparent', async () => {
+	vi.useFakeTimers();
+	const { first } = list(
+		`article:first-child{color:var(--ink);background:white;--ink:rgb(0 0 0 / .1)} article.hidden{--ink:transparent}`
+	);
+	expect(first.getAttributeNames().some((name) => name.startsWith('data-ad-'))).toBe(true);
+	first.className = 'hidden';
+	await Promise.resolve();
+	vi.advanceTimersByTime(40);
+	expect(first.getAttributeNames()).toEqual(['class']);
+	expect(document.adoptedStyleSheets).toHaveLength(1);
 });
 
 it('keeps the canvas and corrections separate with only unreadable definitions', () => {
@@ -882,6 +948,18 @@ it.each(['color:black', 'background:white', 'background-color:red'])(
 	}
 );
 
+it('keeps transform-only consumers on selectors while an ink animation is dormant', () => {
+	const { first, middle } = list(`${listRules}
+		@keyframes shift { to {transform:translateX(10px)} }
+		@keyframes ink { to {color:red} }
+		article {animation:shift 1s paused}`);
+	first.toggleAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	first.dispatchEvent(new AnimationEvent('animationstart', { animationName: 'ink' }));
+	expect(writes).toHaveBeenCalledOnce();
+});
+
 it('reconsiders a dormant surface animation when it starts', async () => {
 	const { first } = list(`${listRules}
 		@keyframes pulse {from{background-color:red}to{background-color:white}}
@@ -944,6 +1022,14 @@ it('does not assign an anonymous layer a new position relative to named layers',
 		'@layer {article{background:red}} @layer brand{article{background:white}}'
 	);
 	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+});
+
+it('keeps important surfaces protected inside a named layer and media rule', () => {
+	const { first } = list(
+		`${listRules}@layer brand{@media screen {article{background:white!important}}}`
+	);
+	expect(getComputedStyle(first).backgroundColor).toBe(white);
+	expect(getComputedStyle(first).color).toBe('rgb(0, 0, 0)');
 });
 
 it('does not let a conditional layer invalidate only part of the selector plan', () => {

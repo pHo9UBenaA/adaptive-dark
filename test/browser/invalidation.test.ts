@@ -79,34 +79,42 @@ it('bounds conversion passes across 50 insertion batches with a document-wide :h
 	}
 });
 
-it('finishes a burst inside an animation frame before the next frame starts', async () => {
-	const list = document.createElement('section');
-	const style = document.createElement('style');
-	style.textContent = 'div:first-child{background:white}';
-	document.body.append(style, list);
-	page.apply(defaults);
-	await new Promise(requestAnimationFrame);
-	const first = document.createElement('div');
-	list.append(first);
-	await Promise.resolve();
-	const reads = vi.spyOn(window, 'getComputedStyle');
-	const last = document.createElement('div');
-	last.style.background = 'white';
-	list.append(last);
-	await Promise.resolve();
-	const passes = vi.spyOn(document, 'getAnimations');
-	const color = await new Promise<string>((resolve) => {
-		const checkpoint = new ResizeObserver(() => {
-			checkpoint.disconnect();
-			resolve(getComputedStyle(last).backgroundColor);
+it.each([false, true])(
+	'finishes a burst before paint with a shadow host present: %s',
+	async (shadow) => {
+		const list = document.createElement('section');
+		if (shadow) {
+			const host = document.createElement('aside');
+			host.attachShadow({ mode: 'open' });
+			document.body.append(host);
+		}
+		const style = document.createElement('style');
+		style.textContent = 'div:first-child{background:white}';
+		document.body.append(style, list);
+		page.apply(defaults);
+		await new Promise(requestAnimationFrame);
+		const first = document.createElement('div');
+		list.append(first);
+		await Promise.resolve();
+		const reads = vi.spyOn(window, 'getComputedStyle');
+		const last = document.createElement('div');
+		last.style.background = 'white';
+		list.append(last);
+		await Promise.resolve();
+		const passes = vi.spyOn(document, 'getAnimations');
+		const color = await new Promise<string>((resolve) => {
+			const checkpoint = new ResizeObserver(() => {
+				checkpoint.disconnect();
+				resolve(getComputedStyle(last).backgroundColor);
+			});
+			checkpoint.observe(list);
 		});
-		checkpoint.observe(list);
-	});
-	expect(color).toBe('rgb(29, 29, 29)');
-	expect(reads).not.toHaveBeenCalledWith(first);
-	await new Promise(requestAnimationFrame);
-	expect(passes).not.toHaveBeenCalled();
-});
+		expect(color).toBe('rgb(29, 29, 29)');
+		expect(reads).not.toHaveBeenCalledWith(first);
+		await new Promise(requestAnimationFrame);
+		expect(passes.mock.calls.length).toBeLessThanOrEqual(shadow ? 1 : 0);
+	}
+);
 
 it('cancels both delivery paths if disabled during an insertion burst', async () => {
 	const { list } = fixture();
@@ -166,23 +174,31 @@ it.each([
 	}
 });
 
-it('repaints outside the list when a sibling rule changes the document accent', async () => {
-	const style = document.createElement('style');
-	style.textContent = 'article{background:white} button:nth-child(odd){background:red}';
-	document.head.append(style);
-	try {
-		const { list, sibling } = fixture();
-		const original = getComputedStyle(sibling).backgroundColor;
-		list.append(document.createElement('button'), document.createElement('button'));
-		await Promise.resolve();
-		const incremental = getComputedStyle(sibling).backgroundColor;
-		expect(incremental).not.toBe(original);
-		page.apply(defaults);
-		expect(getComputedStyle(sibling).backgroundColor).toBe(incremental);
-	} finally {
-		style.remove();
+it.each([false, true])(
+	'updates the accent when a sibling rule changes with shadow host present: %s',
+	async (shadow) => {
+		if (shadow) {
+			const host = document.createElement('aside');
+			host.attachShadow({ mode: 'open' });
+			document.body.append(host);
+		}
+		const style = document.createElement('style');
+		style.textContent = 'article{background:white} button:nth-child(odd){background:red}';
+		document.head.append(style);
+		try {
+			const { list, sibling } = fixture();
+			const original = getComputedStyle(sibling).backgroundColor;
+			list.append(document.createElement('button'), document.createElement('button'));
+			await Promise.resolve();
+			const incremental = getComputedStyle(sibling).backgroundColor;
+			expect(incremental).not.toBe(original);
+			page.apply(defaults);
+			expect(getComputedStyle(sibling).backgroundColor).toBe(incremental);
+		} finally {
+			style.remove();
+		}
 	}
-});
+);
 
 it('batches mixed mutations and additions arriving while a frame is pending', async () => {
 	const { button, list } = fixture();
