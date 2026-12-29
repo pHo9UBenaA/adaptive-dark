@@ -143,7 +143,7 @@ it('batches sibling additions before binding any output rules', async () => {
 });
 
 it('rolls back failed stylesheet updates', () => {
-	vi.spyOn(CSSStyleSheet.prototype, 'insertRule').mockImplementationOnce(() => {
+	vi.spyOn(CSSStyleSheet.prototype, 'replaceSync').mockImplementationOnce(() => {
 		throw new Error('blocked');
 	});
 	expect(() => page.apply(defaults)).toThrow('blocked');

@@ -88,6 +88,8 @@ export function createPage(doc: Document): Page {
 	function restore() {
 		patterns.stop();
 		resetOutput();
+		if (sheet.cssRules.length) sheet.replaceSync('');
+		if (keyframes.cssRules.length) keyframes.replaceSync('');
 	}
 
 	function resetOutput() {
@@ -107,8 +109,8 @@ export function createPage(doc: Document): Page {
 		frame = 0;
 		for (const node of painted.keys()) node.removeAttribute(attribute);
 		painted.clear();
-		sheet.replaceSync('');
-		keyframes.replaceSync('');
+		if (sheet.disabled) sheet.disabled = false;
+		if (keyframes.disabled) keyframes.disabled = false;
 	}
 
 	function apply(tuning: Tuning) {
@@ -159,6 +161,7 @@ export function createPage(doc: Document): Page {
 		let generated = false;
 		let containers = false;
 		let nextToken = 0;
+		let rulesChanged = sheet.cssRules.length > 0;
 		let motionCSS = '';
 		let accent: RGB | undefined;
 		let checkAccent = false;
@@ -180,7 +183,7 @@ export function createPage(doc: Document): Page {
 			if (!token) {
 				const id = String(++nextToken);
 				const css = `[${attribute}="${id}"]{${rule}}`;
-				sheet.insertRule(css, sheet.cssRules.length);
+				rulesChanged = true;
 				token = { id, users: 0, css };
 				tokens.set(rule, token);
 			}
@@ -306,9 +309,15 @@ export function createPage(doc: Document): Page {
 				}
 			}
 			for (const node of changes) bind(node, painted.get(node)?.rule ?? '');
-			for (const [rule, token] of tokens) if (!token.users) tokens.delete(rule);
-			if (tokens.size !== sheet.cssRules.length)
+			for (const [rule, token] of tokens) {
+				if (token.users) continue;
+				tokens.delete(rule);
+				rulesChanged = true;
+			}
+			if (rulesChanged) {
 				sheet.replaceSync([...tokens.values()].map((token) => token.css).join(''));
+				rulesChanged = false;
+			}
 			return elements;
 		}
 

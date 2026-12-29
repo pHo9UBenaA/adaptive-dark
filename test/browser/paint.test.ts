@@ -135,15 +135,43 @@ it('withdraws a losing pair without disabling independently painted descendants'
 	expect(getComputedStyle(child).backgroundColor).toBe('rgb(29, 29, 29)');
 });
 
-it('discards the entire partial sheet and all bindings on a late write failure', () => {
+it('publishes distinct inline paints together and skips unchanged batches', async () => {
+	vi.useFakeTimers();
+	try {
+		const cards = ['red', 'blue', 'white'].map((color) => {
+			const card = document.createElement('article');
+			card.style.background = color;
+			document.body.append(card);
+			return card;
+		});
+		const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+		const inserts = vi.spyOn(CSSStyleSheet.prototype, 'insertRule');
+		page.apply(defaults);
+		expect(writes.mock.calls.length).toBeLessThanOrEqual(2);
+		expect(inserts).not.toHaveBeenCalled();
+		expect(new Set(cards.map((card) => getComputedStyle(card).backgroundColor)).size).toBe(3);
+		writes.mockClear();
+		for (const card of cards) card.style.background = 'orange';
+		await Promise.resolve();
+		vi.advanceTimersByTime(40);
+		expect(writes).toHaveBeenCalledOnce();
+		for (const card of cards) card.style.width = '42px';
+		await Promise.resolve();
+		vi.advanceTimersByTime(40);
+		expect(writes).toHaveBeenCalledOnce();
+		expect(inserts).not.toHaveBeenCalled();
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it('discards the sheet and all bindings on a failed batch publication', () => {
 	const original = [...document.adoptedStyleSheets];
 	document.body.style.background = 'orange';
-	vi.spyOn(CSSStyleSheet.prototype, 'insertRule')
-		.mockReturnValueOnce(0)
-		.mockImplementationOnce(() => {
-			throw new Error('second write');
-		});
-	expect(() => page.apply(defaults)).toThrow('second write');
+	vi.spyOn(CSSStyleSheet.prototype, 'replaceSync').mockImplementationOnce(() => {
+		throw new Error('publication failed');
+	});
+	expect(() => page.apply(defaults)).toThrow('publication failed');
 	expect(document.adoptedStyleSheets).toEqual(original);
 	expect(
 		document.documentElement.getAttributeNames().some((name) => name.startsWith('data-ad-'))
