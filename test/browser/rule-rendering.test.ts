@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { colorReader } from '../../src/adapters/dom/colors';
 import { createPage } from '../../src/adapters/dom/page';
-import { defaults, recolor } from '../../src/domain/palette';
+import { contrast, defaults, recolor } from '../../src/domain/palette';
+import { blend } from '../../src/domain/theme';
 
 const page = createPage(document);
 const white = 'rgb(255, 255, 255)';
@@ -718,6 +719,44 @@ it('limits OLED black to the page and honors both levels of media conditions', (
 	if (!(row instanceof CSSStyleRule)) throw new Error('Expected row rule');
 	expect(row.style.getPropertyPriority('background-color')).toBe('important');
 	expect(row.style.getPropertyPriority('color')).toBe('important');
+});
+
+it('combines variable contrast and image corrections without pinning later text colors', async () => {
+	vi.useFakeTimers();
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	const { first, middle } = list(`${listRules}
+		main {--ink:rgb(0 0 0 / .1)}
+		article:first-child {color:var(--ink)}
+		article:first-child.hidden {--ink:transparent}
+		article:first-child.ready {--ink:navy}
+		article:last-child {background-image:linear-gradient(white,red)}`);
+	expect(writes).toHaveBeenCalledTimes(2);
+	const read = colorReader();
+	const text = read(getComputedStyle(first).color);
+	if (!text) throw new Error('Missing dim text');
+	const background = [29, 29, 29] as const;
+	expect(contrast(blend(text.color, background, text.alpha), background)).toBeGreaterThanOrEqual(
+		4.5
+	);
+	expect(text.alpha).toBeLessThan(1);
+	writes.mockClear();
+	first.toggleAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
+	await Promise.resolve();
+	vi.advanceTimersByTime(40);
+	expect(writes).not.toHaveBeenCalled();
+	first.className = 'hidden';
+	expect(read(getComputedStyle(first).color)).toBeUndefined();
+	await Promise.resolve();
+	vi.advanceTimersByTime(40);
+	expect(read(getComputedStyle(first).color)).toBeUndefined();
+	first.className = 'ready';
+	expect(read(getComputedStyle(first).color)?.color).toEqual(
+		recolor([0, 0, 128], 'text', background, defaults)
+	);
+	await Promise.resolve();
+	vi.advanceTimersByTime(40);
+	expect(first.getAttributeNames().sort()).toEqual(['aria-current', 'class']);
 });
 
 it('detects insufficient contrast when a variable changes without a second color declaration', async () => {

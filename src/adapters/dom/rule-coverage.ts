@@ -1,4 +1,5 @@
-import { contrast, luminance, meetsContrast, type RGB } from '../../domain/palette';
+import { contrast, luminance, meetsContrast } from '../../domain/palette';
+import { textOpacity } from '../../domain/theme';
 import { colorReader } from './colors';
 import type { Corrections } from './corrections';
 
@@ -12,12 +13,12 @@ export function watchCoverage(
 	refresh: () => void
 ) {
 	let read = colorReader();
-	function readable(element: Element, ink: RGB) {
+	function backdrop(element: Element) {
 		for (let node: Element | null = element; node; node = node.parentElement) {
 			const surface = read(getComputedStyle(node).backgroundColor);
-			if (surface) return meetsContrast(contrast(ink, surface.color), 'text');
+			if (surface) return surface.color;
 		}
-		return false;
+		return undefined;
 	}
 
 	function uncovered(element: HTMLElement) {
@@ -33,16 +34,28 @@ export function watchCoverage(
 		}
 		if (corrections.covered(element)) return false;
 		const fill = style.backgroundColor;
-		const ink = style.color;
+		const ink = corrections.ink(element, style);
 		const known = backgrounds.has(fill);
-		if (known && inks.has(ink)) return false;
+		if (known && inks.has(ink)) {
+			corrections.releaseInk(element);
+			return false;
+		}
 		if (!known) {
 			if (!fill.startsWith('oklab(')) return true;
 			const surface = read(fill);
 			if (surface?.alpha !== 1 || luminance(surface.color) >= 0.18) return true;
 		}
 		const text = read(ink);
-		return text?.alpha !== 1 || !readable(element, text.color);
+		if (!text) {
+			corrections.releaseInk(element);
+			return false;
+		}
+		const surface = backdrop(element);
+		if (!surface || !meetsContrast(contrast(text.color, surface), 'text')) return true;
+		const minimum = textOpacity(text.color, surface, text.alpha);
+		if (minimum > text.alpha) return !corrections.raiseOpacity(element, style, minimum);
+		corrections.releaseInk(element);
+		return false;
 	}
 
 	function* candidates() {

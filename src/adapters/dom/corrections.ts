@@ -66,6 +66,8 @@ export function createCorrections(
 	const sheet = auxiliarySheet();
 	const bindings = new Map<Element, { id: string; rule: string }>();
 	const protectedLabels = new WeakSet<Element>();
+	const adjustedInk = new WeakSet<Element>();
+	const inkProperty = `--${attribute}-ink`;
 	let serial = 0;
 	let dirty = false;
 
@@ -88,6 +90,7 @@ export function createCorrections(
 		if (!node.style.color) pair.push(`color:var(--${attribute}-color,black)!important`);
 		if (!node.style.backgroundColor)
 			pair.push(`background-color:var(--${attribute}-background-color)!important`);
+		adjustedInk.delete(node);
 		protectedLabels.add(node);
 		bind(node, pair.join(';'));
 		return true;
@@ -97,13 +100,14 @@ export function createCorrections(
 		if (node.shadowRoot || node.matches('dialog,[role=dialog],[popover]')) return false;
 		if (!(node instanceof HTMLElement)) return true;
 		if (!node.hasAttribute('style')) {
-			if (!protectedLabels.has(node)) bind(node, '');
+			if (!protectedLabels.has(node) && !adjustedInk.has(node)) bind(node, '');
 			return true;
 		}
 		if (needsProtection(node.style) || protectedLabels.has(node)) return protect(node);
 		const rule = inlinePaint(node, brightest, tuning);
 		if (rule === undefined) return false;
-		bind(node, rule);
+		if (rule) adjustedInk.delete(node);
+		if (!adjustedInk.has(node)) bind(node, rule);
 		return true;
 	}
 
@@ -117,6 +121,7 @@ export function createCorrections(
 		for (const node of bindings.keys()) {
 			if (!root.contains(node)) continue;
 			protectedLabels.delete(node);
+			adjustedInk.delete(node);
 			bind(node, '');
 		}
 	}
@@ -150,7 +155,24 @@ export function createCorrections(
 		},
 		covered(node: Element) {
 			if (protectedLabels.delete(node)) return inspect(node);
-			return bindings.has(node);
+			return bindings.has(node) && !adjustedInk.has(node);
+		},
+		ink(node: Element, style: CSSStyleDeclaration) {
+			return adjustedInk.has(node) ? style.getPropertyValue(inkProperty) : style.color;
+		},
+		releaseInk(node: Element) {
+			if (adjustedInk.delete(node)) bind(node, '');
+		},
+		raiseOpacity(node: Element, style: CSSStyleDeclaration, minimum: number) {
+			if (!adjustedInk.has(node) && style.getPropertyValue(inkProperty) !== style.color)
+				return false;
+			// Keep later variable changes live, including a deliberately transparent label.
+			adjustedInk.add(node);
+			bind(
+				node,
+				`color:oklab(from var(${inkProperty}) l a b / max(alpha, sign(alpha) * ${minimum}))!important`
+			);
+			return true;
 		},
 		stop() {
 			detach();

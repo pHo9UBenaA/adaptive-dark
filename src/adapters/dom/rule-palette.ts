@@ -70,7 +70,9 @@ export function compileRules(
 		}
 		if (/var\(|light-dark\(/i.test(value)) {
 			verify = true;
-			parts.push(`${property}:${relative(value, role, tuning)}${end}`);
+			const mappedColor = relative(value, role, tuning);
+			if (role === 'text') parts.push(`--${attribute}-ink:${mappedColor}${end}`);
+			parts.push(`${property}:${mappedColor}${end}`);
 		} else {
 			const source = read(value);
 			if (source?.alpha !== 1) {
@@ -78,7 +80,13 @@ export function compileRules(
 				parts.push(`${property}:${value}${end}`);
 				return;
 			}
-			if (role === 'text') parts.push('color:', { color: source.color, role }, end);
+			if (role === 'text')
+				parts.push(
+					`--${attribute}-ink:`,
+					{ color: source.color, role },
+					end,
+					`color:var(--${attribute}-ink)${end}`
+				);
 			else {
 				const surface = background(source.color, role);
 				backgrounds.add(rgb(surface));
@@ -179,6 +187,7 @@ export function compileRules(
 		parts
 			.map((part) => (typeof part === 'string' ? part : ink(part.color, part.role)))
 			.join('') +
-		`@property --${attribute}-background-color{syntax:'*';inherits:false;initial-value:transparent}`;
+		`@property --${attribute}-background-color{syntax:'*';inherits:false;initial-value:transparent}` +
+		`@property --${attribute}-ink{syntax:'<color>';inherits:true;initial-value:${ink(black)}}`;
 	return { css, verify, backgrounds, inks, animated, brightest };
 }
