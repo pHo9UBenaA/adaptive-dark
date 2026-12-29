@@ -12,6 +12,15 @@ function parse(value: string): Paint | undefined {
 			: undefined;
 	}
 
+	// Canvas premultiplies the 8-bit channels. Decode translucent computed OKLab
+	// as opaque before using the original alpha to estimate text contrast.
+	const lab = /^(oklab\([^()/]+) \/ (0(?:\.\d+)?|1)\)$/.exec(value);
+	if (lab) {
+		const alpha = Number(lab[2]);
+		const opaque = parse(`${lab[1]})`);
+		return alpha && opaque ? { color: opaque.color, alpha } : undefined;
+	}
+
 	// Let the browser gamut-map modern CSS, without sampling any page pixels.
 	const pixel = new OffscreenCanvas(1, 1).getContext('2d');
 	if (!pixel) return undefined;

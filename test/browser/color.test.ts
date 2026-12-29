@@ -22,6 +22,15 @@ it('maps CSS colors to sRGB and rejects fully transparent or invalid tokens', ()
 	expect(read('not-a-color')).toBeUndefined();
 });
 
+it('keeps the same OKLab channels when opacity is too low for 8-bit premultiplication', () => {
+	const read = colorReader();
+	const color = read('oklab(0.93 0 0)')?.color;
+	for (const alpha of [0.001, 0.1, 0.5, 1]) {
+		expect(read(`oklab(0.93 0 0 / ${alpha})`)).toEqual({ color, alpha });
+	}
+	expect(read('oklab(0.93 0 0 / 0)')).toBeUndefined();
+});
+
 it('tints neutrals from repeated action colors without tinting OLED black', () => {
 	const page = createPage(document);
 	const root = document.documentElement;
