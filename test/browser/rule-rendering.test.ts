@@ -568,6 +568,33 @@ it('reads known mixed-sheet colors without walking their ancestors for every row
 	expect(reads.mock.calls.filter(([element]) => element === main)).toHaveLength(1);
 });
 
+it('uses the planned parent surface for a child with independent foreign ink', () => {
+	const { first } = withOpaque(
+		'main{background:white} main article:first-child{background:transparent;color:black}'
+	);
+	expect(getComputedStyle(first).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+	expect(getComputedStyle(first).color).toBe('rgb(232, 232, 232)');
+});
+
+it('keeps the canvas and corrections separate with only unreadable definitions', () => {
+	const sheet = document.createElement('style');
+	sheet.textContent = 'html{background:white} section{background:white;color:black}';
+	const panel = document.createElement('section');
+	document.body.append(sheet, panel);
+	if (!sheet.sheet) throw new Error('Missing stylesheet');
+	vi.spyOn(sheet.sheet, 'cssRules', 'get').mockImplementation(() => {
+		throw new DOMException('opaque', 'SecurityError');
+	});
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	page.apply(defaults);
+	expect(writes).toHaveBeenCalledTimes(2);
+	expect(getComputedStyle(document.documentElement).backgroundColor).toBe('rgb(15, 15, 15)');
+	expect(getComputedStyle(panel).backgroundColor).toBe(dark);
+	expect(getComputedStyle(panel).color).toBe('rgb(232, 232, 232)');
+	page.restore();
+	expect(getComputedStyle(panel).backgroundColor).toBe(white);
+});
+
 it('corrects an opaque body color, preserving other adopted sheets', () => {
 	const other = new CSSStyleSheet();
 	document.adoptedStyleSheets.push(other);

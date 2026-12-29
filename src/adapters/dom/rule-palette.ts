@@ -193,7 +193,7 @@ export function compileRules(
 		if (!collect(entries)) return;
 		if (media) parts.push('}');
 	}
-	if (!mapped) return;
+	if (!mapped && !opaque) return;
 
 	function ink(color: RGB, role: 'text' | 'border' = 'text') {
 		const result = rgb(recolor(color, role, brightest, tuning));

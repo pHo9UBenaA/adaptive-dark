@@ -13,8 +13,11 @@ export function watchCoverage(
 	refresh: () => void
 ) {
 	let read = colorReader();
-	function backdrop(element: Element) {
-		for (let node: Element | null = element; node; node = node.parentElement) {
+	function backdrop(element: Element | null) {
+		for (let node = element; node; node = node.parentElement) {
+			// The parent's correction may still be queued in this same batch.
+			const planned = corrections.background(node);
+			if (planned) return planned;
 			const surface = read(getComputedStyle(node).backgroundColor);
 			if (surface) return surface.color;
 		}
@@ -57,7 +60,7 @@ export function watchCoverage(
 			corrections.releaseInk(element);
 			return false;
 		}
-		const surface = backdrop(element);
+		const surface = read(fill)?.color ?? backdrop(element.parentElement);
 		if (!surface) return true;
 		if (!meetsContrast(contrast(text.color, surface), 'text'))
 			return !opaque || !corrections.resolve(element, read, ink, surface);

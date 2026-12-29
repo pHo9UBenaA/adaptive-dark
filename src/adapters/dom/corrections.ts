@@ -59,7 +59,7 @@ function inlinePaint(node: HTMLElement, brightest: RGB, tuning: Tuning) {
 }
 
 type Kind = 'inline' | 'protected' | 'opacity' | 'resolved';
-type Binding = { id: string; rule: string; kind: Kind };
+type Binding = { id: string; rule: string; kind: Kind; background: RGB | undefined };
 
 export function createCorrections(
 	doc: Document,
@@ -79,12 +79,15 @@ export function createCorrections(
 		node.removeAttribute(attribute);
 	}
 
-	function bind(node: HTMLElement, kind: Kind, rule: string) {
+	function bind(node: HTMLElement, kind: Kind, rule: string, background?: RGB) {
 		if (!rule) return release(node);
 		const old = bindings.get(node);
-		if (rule === old?.rule && kind === old.kind) return;
+		if (rule === old?.rule && kind === old.kind) {
+			old.background = background;
+			return;
+		}
 		dirty = true;
-		bindings.set(node, { rule, kind, id: old?.id ?? String(++serial) });
+		bindings.set(node, { rule, kind, background, id: old?.id ?? String(++serial) });
 	}
 
 	function protect(node: HTMLElement) {
@@ -173,7 +176,7 @@ export function createCorrections(
 			const alpha = textOpacity(color, background, text.alpha);
 			rule.push(`color:rgb(${color.join(' ')} / ${alpha})!important`);
 		}
-		bind(node, 'resolved', rule.join(';'));
+		bind(node, 'resolved', rule.join(';'), fill ? background : undefined);
 		return true;
 	}
 
@@ -202,6 +205,8 @@ export function createCorrections(
 		protect,
 		recheck,
 		resolve,
+		background: (node: Element) =>
+			node instanceof HTMLElement ? bindings.get(node)?.background : undefined,
 		covered(node: HTMLElement) {
 			const kind = bindings.get(node)?.kind;
 			if (kind === 'protected') return inspect(node, true);
