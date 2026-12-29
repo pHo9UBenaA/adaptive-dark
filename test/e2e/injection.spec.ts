@@ -16,6 +16,52 @@ async function grantedExtension() {
 	return startExtension(dir);
 }
 
+test('lets Chrome update relational colors on interaction and releases them on disable', async () => {
+	const { context, worker } = await grantedExtension();
+	try {
+		await expect
+			.poll(() => worker.evaluate(() => chrome.scripting.getRegisteredContentScripts()))
+			.toHaveLength(1);
+		const page = await context.newPage();
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.route('https://styles.test/list.css', (route) =>
+			route.fulfill({
+				contentType: 'text/css',
+				body: 'main:has([open]) footer {background:red}',
+			})
+		);
+		await page.route('https://granted.test/**', (route) =>
+			route.fulfill({
+				contentType: 'text/html',
+				body: `<!doctype html><link rel="stylesheet" href="https://styles.test/list.css"><style>
+				article,button,footer {color:black;background:white}
+				main:has(button:hover) article, main:has([aria-current]) article {background:red}
+			</style><main><button>Select</button><article>Message</article><footer>End</footer></main>`,
+			})
+		);
+		await page.goto('https://granted.test/list');
+		const article = page.locator('article');
+		await expect(article).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await page.locator('button').hover();
+		await expect(article).toHaveCSS('background-color', 'rgb(106, 0, 0)');
+		await page.mouse.move(500, 500);
+		await expect(article).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		const immediate = await article.evaluate((node) => {
+			node.setAttribute('aria-current', 'true');
+			return getComputedStyle(node).backgroundColor;
+		});
+		expect(immediate).toBe('rgb(106, 0, 0)');
+		const footer = page.locator('footer');
+		await expect(footer).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await article.evaluate((node) => node.toggleAttribute('open', true));
+		await expect(footer).toHaveCSS('background-color', 'rgb(106, 0, 0)');
+		await worker.evaluate(() => chrome.storage.local.set({ appearance: { mode: 'off' } }));
+		await expect(article).toHaveCSS('background-color', 'rgb(255, 0, 0)');
+	} finally {
+		await context.close();
+	}
+});
+
 test('renders before deferred scripts finish, preserves motion and tracks opaque form styles', async () => {
 	const { context, worker } = await grantedExtension();
 	const deferred = Promise.withResolvers<void>();

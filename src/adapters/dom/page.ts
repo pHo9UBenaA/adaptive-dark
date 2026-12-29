@@ -6,6 +6,7 @@ import { motionPlan } from './motion';
 import { layers } from './overlap';
 import { black, createPainter, type Paint } from './paint';
 import { createPatternReader } from './pattern';
+import { renderRules } from './rule-rendering';
 import { createSampler } from './sampling';
 import { animationSheet, dependencies, type MutationScope, watchStylesheets } from './stylesheets';
 import { transitionTargets } from './transitions';
@@ -33,13 +34,23 @@ function parentOf(element: Element) {
 	return container instanceof ShadowRoot ? container.host : element.parentElement;
 }
 
+// SPA navigation often updates the title and script tags without changing the theme.
+function mayChangeTheme(record: MutationRecord) {
+	const target = record.target instanceof Element ? record.target : record.target.parentElement;
+	if (target instanceof HTMLTitleElement || target instanceof HTMLScriptElement) return false;
+	if (!(target instanceof HTMLHeadElement)) return true;
+	return [...record.addedNodes, ...record.removedNodes].some(
+		(node) => !(node instanceof HTMLTitleElement || node instanceof HTMLScriptElement)
+	);
+}
+
 export function createPage(doc: Document): Page {
 	const attribute = `data-ad-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`;
 	const sheet = new CSSStyleSheet({ media: 'screen' });
 	const patterns = createPatternReader(doc);
 	const keyframes = animationSheet();
 	const painted = new Map<Element, Paint>();
-	const scopes = new Map<Scope, { stop: () => void; rescan: () => void }>();
+	const scopes = new Map<Scope, { stop: () => void; rescan?: () => void }>();
 	let sampler: ReturnType<typeof createSampler> | undefined;
 	let sizes: ResizeObserver | undefined;
 	let beforePaint: ResizeObserver | undefined;
@@ -52,7 +63,8 @@ export function createPage(doc: Document): Page {
 	function watchTheme(refresh: () => void) {
 		refreshTheme = refresh;
 		stopSheets ??= watchStylesheets(doc, () => [doc], sheet, refresh);
-		theme = new MutationObserver(() => {
+		theme = new MutationObserver((records) => {
+			if (!records.some(mayChangeTheme)) return;
 			cancelAnimationFrame(refreshFrame);
 			refreshFrame = requestAnimationFrame(refresh);
 		});
@@ -101,6 +113,37 @@ export function createPage(doc: Document): Page {
 
 	function apply(tuning: Tuning) {
 		resetOutput();
+		function refresh() {
+			if (refreshTheme) refreshTheme();
+			else apply(tuning);
+		}
+
+		try {
+			const hints = dependencies(doc, sheet);
+			const rules =
+				hints.mutationScope === 'document'
+					? renderRules(doc, sheet, tuning, refresh)
+					: undefined;
+			if (rules) scopes.set(doc, rules);
+			else applyResolved(tuning, hints);
+			stopSheets = watchStylesheets(
+				doc,
+				() => scopes.keys(),
+				sheet,
+				refresh,
+				() => {
+					rules?.poll?.();
+					return sampler?.changed() ?? false;
+				}
+			);
+		} catch (error) {
+			release(doc);
+			restore();
+			throw error;
+		}
+	}
+
+	function applyResolved(tuning: Tuning, initial: ReturnType<typeof dependencies>) {
 		const pending = new Set<Element>();
 		const layered = new WeakSet<Element>();
 		function enqueue(node: Element) {
@@ -194,7 +237,7 @@ export function createPage(doc: Document): Page {
 				verifyPairs = false;
 				generated = false;
 				containers = false;
-				for (const scope of scopes.values()) scope.rescan();
+				for (const scope of scopes.values()) scope.rescan?.();
 			}
 			pending.clear();
 			const paint = createPainter(
@@ -396,6 +439,7 @@ export function createPage(doc: Document): Page {
 		}
 
 		function watch(scope: Scope) {
+			let firstScan = scope === doc ? initial : undefined;
 			let mutationScope: MutationScope = 'local';
 			let relatedInteraction = false;
 			const onInteraction = (event: Event) => interaction(event, relatedInteraction);
@@ -407,7 +451,8 @@ export function createPage(doc: Document): Page {
 					controller.abort();
 				},
 				rescan() {
-					const hints = dependencies(scope, sheet);
+					const hints = firstScan ?? dependencies(scope, sheet);
+					firstScan = undefined;
 					if (hints.opaque) sampler ??= createSampler(attribute, parentOf);
 					verifyPairs ||= hints.verifyPairs;
 					generated ||= hints.generated;
@@ -454,21 +499,6 @@ export function createPage(doc: Document): Page {
 		watch(doc);
 		pending.add(doc.documentElement);
 		flush();
-		try {
-			stopSheets = watchStylesheets(
-				doc,
-				() => scopes.keys(),
-				sheet,
-				() => {
-					if (refreshTheme) refreshTheme();
-					else apply(tuning);
-				},
-				() => sampler?.changed() ?? false
-			);
-		} catch (error) {
-			restore();
-			throw error;
-		}
 	}
 
 	return {

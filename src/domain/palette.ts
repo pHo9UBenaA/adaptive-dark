@@ -58,22 +58,25 @@ export function meetsContrast(ratio: number, role: 'text' | 'border') {
 	return ratio >= (role === 'text' ? 4.5 : 3);
 }
 
+export function colorTransform(role: Role, tuning: Tuning) {
+	const brightness = (tuning.brightness - 100) / 500;
+	const scale = tuning.saturation / 100;
+	const warm = tuning.warmth / 2500;
+	if (role === 'page' || role === 'surface') {
+		const base = role === 'page' ? 0.17 : 0.23;
+		return { level: base + brightness + 0.14, slope: 0.14, scale: scale * 0.72, warm };
+	}
+	const base = role === 'text' ? 0.93 : 0.63;
+	return { level: base + (tuning.contrast - 100) / 400 + brightness, slope: 0.23, scale, warm };
+}
+
 export function recolor(source: RGB, role: Role, background: RGB, tuning: Tuning): RGB {
 	if (role === 'page' && tuning.oled) return [0, 0, 0];
 
 	const { light, a, b } = lab(source);
-	const scale = tuning.saturation / 100;
-	const warm = tuning.warmth / 2500;
-	const brightness = (tuning.brightness - 100) / 500;
-
-	if (role === 'page' || role === 'surface') {
-		const base = role === 'page' ? 0.17 : 0.23;
-		const level = base + brightness + (1 - light) * 0.14;
-		return rgb(level, a * scale * 0.72, b * scale * 0.72 + warm);
-	}
-
-	const start =
-		(role === 'text' ? 0.93 : 0.63) - light * 0.23 + (tuning.contrast - 100) / 400 + brightness;
+	const { level, slope, scale, warm } = colorTransform(role, tuning);
+	const start = level - light * slope;
+	if (role === 'page' || role === 'surface') return rgb(start, a * scale, b * scale + warm);
 	for (let level = start; level < 1; level += 0.025) {
 		const color = rgb(level, a * scale, b * scale + warm);
 		if (meetsContrast(contrast(color, background), role)) return color;
