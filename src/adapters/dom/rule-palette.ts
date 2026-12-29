@@ -35,6 +35,7 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 	let brightest = canvas;
 	let verify = false;
 	let mapped = false;
+	const animated = new Set<string>();
 	// A later rule may supply the surface without declaring the ink again.
 	// Defer literal text conversion until all possible surfaces are known.
 	const parts: Array<string | RGB> = [];
@@ -72,21 +73,33 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 
 	function collect(entries: CSSRuleList): boolean {
 		for (const rule of entries) {
-			if (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule) {
-				const group = rule instanceof CSSMediaRule ? '@media' : '@supports';
+			if (
+				rule instanceof CSSMediaRule ||
+				rule instanceof CSSSupportsRule ||
+				rule instanceof CSSContainerRule
+			) {
+				// Container conditionText includes the optional container name.
+				let group = '@container';
+				if (rule instanceof CSSMediaRule) group = '@media';
+				if (rule instanceof CSSSupportsRule) group = '@supports';
 				parts.push(`${group} ${rule.conditionText}{`);
 				if (!collect(rule.cssRules)) return false;
 				parts.push('}');
 				continue;
 			}
-			if (rule instanceof CSSFontFaceRule || rule instanceof CSSPageRule) continue;
+			if (
+				rule instanceof CSSFontFaceRule ||
+				rule instanceof CSSPageRule ||
+				rule instanceof CSSPropertyRule
+			)
+				continue;
 			if (rule instanceof CSSKeyframesRule) {
 				for (const frame of rule.cssRules) {
 					if (
 						frame instanceof CSSKeyframeRule &&
 						(frame.style.color || frame.style.background || frame.style.backgroundColor)
 					)
-						return false;
+						animated.add(rule.name);
 				}
 				continue;
 			}
@@ -131,5 +144,5 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 
 	const root = `:where(html){color-scheme:dark;background-color:${rgb(canvas)};color:${ink(black)}}`;
 	const css = root + parts.map((part) => (typeof part === 'string' ? part : ink(part))).join('');
-	return { css, verify, backgrounds, inks };
+	return { css, verify, backgrounds, inks, animated };
 }

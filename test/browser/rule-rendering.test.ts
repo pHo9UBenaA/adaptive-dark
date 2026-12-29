@@ -467,13 +467,42 @@ it('detects insufficient contrast when a variable changes without a second color
 	expect(getComputedStyle(first).backgroundColor).toBe(dark);
 });
 
+it('keeps named and anonymous container conditions live without copying property registrations', () => {
+	const { first, main } = list(`${listRules}
+		@property --ratio {syntax:'<number>';inherits:true;initial-value:0}
+		main {container:inbox / inline-size;width:100px}
+		@container inbox (width > 150px) {article {background:red}}
+		@container other (width > 150px) {article {background:blue}}
+		@container (width > 250px) {article {background:white}}`);
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+	main.style.width = '200px';
+	expect(getComputedStyle(first).backgroundColor).toBe(red);
+	main.style.width = '300px';
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+	expect(writes).not.toHaveBeenCalled();
+});
+
 it.each(['color:black', 'background:white', 'background-color:red'])(
-	'keeps color animation ownership for %s',
+	'leaves dormant %s keyframes to the author without binding ordinary rows',
 	(declaration) => {
-		const { first } = list(`${listRules}@keyframes pulse {to{${declaration}}}`);
-		expect(first.getAttributeNames().some((name) => name.startsWith('data-ad-'))).toBe(true);
+		const { first, middle } = list(`${listRules}@keyframes pulse {to{${declaration}}}`);
+		first.setAttribute('aria-current', 'true');
+		expect(getComputedStyle(middle).backgroundColor).toBe(red);
+		expect(first.getAttributeNames()).toEqual(['aria-current']);
 	}
 );
+
+it('reconsiders a dormant surface animation when it starts', async () => {
+	const { first } = list(`${listRules}
+		@keyframes pulse {from{background-color:red}to{background-color:white}}
+		article.active{animation:pulse 1s linear infinite paused}`);
+	first.className = 'active';
+	first.dispatchEvent(new AnimationEvent('animationstart'));
+	await vi.waitFor(() => expect(getComputedStyle(first).backgroundColor).toBe(red));
+	page.restore();
+	expect(getComputedStyle(first).backgroundColor).toBe('rgb(255, 0, 0)');
+});
 
 it('honors a late author reset without reintroducing a losing rule', () => {
 	const { middle } = list(`${listRules} article {all:initial}`);

@@ -45,6 +45,17 @@ export function renderRules(
 ) {
 	const plan = compileRules(doc, output, tuning);
 	if (!plan || checkTree(doc.documentElement)) return;
+	const { animated } = plan;
+	if (
+		animated.size &&
+		doc
+			.getAnimations()
+			.some(
+				(animation) =>
+					animation instanceof CSSAnimation && animated.has(animation.animationName)
+			)
+	)
+		return;
 	output.replaceSync(plan.css);
 	doc.adoptedStyleSheets.push(output);
 	const coverage = plan.verify
@@ -55,6 +66,10 @@ export function renderRules(
 		output.replaceSync('');
 		return;
 	}
+	function started(event: AnimationEvent) {
+		if (animated.has(event.animationName)) refresh();
+	}
+	if (animated.size) doc.addEventListener('animationstart', started, true);
 	const observer = new MutationObserver((records) => {
 		if (changedInputs(records)) refresh();
 		else coverage?.schedule();
@@ -68,6 +83,7 @@ export function renderRules(
 	return {
 		poll: coverage?.poll,
 		stop() {
+			doc.removeEventListener('animationstart', started, true);
 			observer.disconnect();
 			coverage?.stop();
 		},
