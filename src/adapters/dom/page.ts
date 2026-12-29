@@ -8,7 +8,7 @@ import { black, createPainter, type Paint } from './paint';
 import { createPatternReader } from './pattern';
 import { renderRules } from './rule-rendering';
 import { createSampler } from './sampling';
-import { animationSheet, dependencies, type MutationScope, watchStylesheets } from './stylesheets';
+import { auxiliarySheet, dependencies, type MutationScope, watchStylesheets } from './stylesheets';
 import { transitionTargets } from './transitions';
 
 const white: RGB = [255, 255, 255];
@@ -48,7 +48,7 @@ export function createPage(doc: Document): Page {
 	const attribute = `data-ad-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`;
 	const sheet = new CSSStyleSheet({ media: 'screen' });
 	const patterns = createPatternReader(doc);
-	const keyframes = animationSheet();
+	const keyframes = auxiliarySheet();
 	const painted = new Map<Element, Paint>();
 	const scopes = new Map<Scope, { stop: () => void; rescan?: () => void }>();
 	let sampler: ReturnType<typeof createSampler> | undefined;
@@ -109,8 +109,6 @@ export function createPage(doc: Document): Page {
 		frame = 0;
 		for (const node of painted.keys()) node.removeAttribute(attribute);
 		painted.clear();
-		if (sheet.disabled) sheet.disabled = false;
-		if (keyframes.disabled) keyframes.disabled = false;
 	}
 
 	function apply(tuning: Tuning) {
@@ -124,7 +122,7 @@ export function createPage(doc: Document): Page {
 			const hints = dependencies(doc, sheet);
 			const rules =
 				hints.mutationScope === 'document'
-					? renderRules(doc, sheet, tuning, refresh)
+					? renderRules(doc, sheet, tuning, refresh, attribute)
 					: undefined;
 			if (rules) scopes.set(doc, rules);
 			else applyResolved(tuning, hints);
@@ -161,7 +159,7 @@ export function createPage(doc: Document): Page {
 		let generated = false;
 		let containers = false;
 		let nextToken = 0;
-		let rulesChanged = sheet.cssRules.length > 0;
+		let rulesChanged = false;
 		let motionCSS = '';
 		let accent: RGB | undefined;
 		let checkAccent = false;
@@ -355,9 +353,9 @@ export function createPage(doc: Document): Page {
 			keyframes.disabled = true;
 			try {
 				const elements = update();
+				if (!verifyPairs) return;
 				keyframes.disabled = false;
 				sheet.disabled = false;
-				if (!verifyPairs) return;
 				const locked = conflicts(elements);
 				if (!locked.size) return;
 				// Withdraw both colors together. Retry once, never escalate specificity.
@@ -365,11 +363,12 @@ export function createPage(doc: Document): Page {
 				sheet.disabled = true;
 				keyframes.disabled = true;
 				update(locked);
-				keyframes.disabled = false;
-				sheet.disabled = false;
 			} catch (error) {
 				restore();
 				throw error;
+			} finally {
+				keyframes.disabled = false;
+				sheet.disabled = false;
 			}
 		}
 

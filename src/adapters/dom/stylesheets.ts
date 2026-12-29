@@ -11,7 +11,7 @@ function rules(sheet: CSSStyleSheet) {
 
 const owned = new WeakSet<CSSStyleSheet>();
 
-export function animationSheet() {
+export function auxiliarySheet() {
 	const sheet = new CSSStyleSheet({ media: 'screen' });
 	owned.add(sheet);
 	return sheet;

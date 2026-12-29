@@ -122,6 +122,146 @@ it('keeps priority, screen conditions and page colors through stylesheet edits',
 	expect(getComputedStyle(middle).backgroundColor).toBe(white);
 });
 
+it('publishes inline corrections once without taking ownership of ordinary rows', async () => {
+	vi.useFakeTimers();
+	const panel = document.createElement('section');
+	const badge = document.createElement('span');
+	panel.style.cssText = 'background:white; color:black; border:1px solid black; opacity:1';
+	badge.style.backgroundColor = 'blue';
+	panel.append(badge);
+	document.body.append(panel);
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	const { first, middle, main } = list(
+		`${listRules}main {--ink:black} article {color:var(--ink)}`
+	);
+	expect(writes).toHaveBeenCalledTimes(2);
+	expect(getComputedStyle(panel).backgroundColor).toBe(dark);
+	expect(getComputedStyle(panel).color).toBe('rgb(232, 232, 232)');
+	for (const side of ['top', 'right', 'bottom', 'left']) {
+		expect(getComputedStyle(panel).getPropertyValue(`border-${side}-color`)).not.toBe(
+			'rgb(0, 0, 0)'
+		);
+	}
+	const blue = recolor([0, 0, 255], 'surface', [0, 0, 0], defaults);
+	expect(colorReader()(getComputedStyle(badge).backgroundColor)?.color).toEqual(blue);
+	writes.mockClear();
+	const attributes = vi.spyOn(panel, 'setAttribute');
+	panel.style.width = '50px';
+	main.append(panel);
+	main.append(document.createElement('div'));
+	first.toggleAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
+	expect(middle.getAttributeNames()).toEqual([]);
+	await Promise.resolve();
+	vi.advanceTimersByTime(500);
+	expect(writes).not.toHaveBeenCalled();
+	panel.style.backgroundColor = 'red';
+	badge.style.backgroundColor = 'white';
+	main.append(panel);
+	await Promise.resolve();
+	expect(writes).toHaveBeenCalledOnce();
+	expect(attributes).not.toHaveBeenCalled();
+	expect(document.adoptedStyleSheets).toHaveLength(2);
+	expect(getComputedStyle(panel).backgroundColor).toBe(red);
+	expect(getComputedStyle(badge).backgroundColor).toBe(dark);
+	panel.removeAttribute('style');
+	badge.remove();
+	await Promise.resolve();
+	expect(panel.getAttributeNames()).toEqual([]);
+	expect(badge.getAttributeNames()).toEqual(['style']);
+	expect(document.adoptedStyleSheets).toHaveLength(1);
+	page.restore();
+	expect(document.adoptedStyleSheets).toHaveLength(0);
+});
+
+it('distinguishes the inline canvas from surfaces and prunes only detached bindings', async () => {
+	document.body.style.background = 'white';
+	try {
+		const { first, main } = list();
+		const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+		first.style.backgroundColor = 'red';
+		main.append(icon);
+		await Promise.resolve();
+		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+		expect(getComputedStyle(first).backgroundColor).toBe(red);
+		expect(icon.getAttributeNames()).toEqual([]);
+		first.remove();
+		await Promise.resolve();
+		expect(first.getAttributeNames()).toEqual(['style']);
+		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+		page.restore();
+		expect(
+			document.body.getAttributeNames().filter((name) => name.startsWith('data-ad-'))
+		).toEqual([]);
+		expect(getComputedStyle(document.body).backgroundColor).toBe(white);
+	} finally {
+		document.body.removeAttribute('style');
+	}
+});
+
+it('does not bind transparent, current-color or layout-only declarations', () => {
+	const gap = document.createElement('div');
+	gap.style.cssText =
+		'background:transparent;color:transparent;border:1px solid currentcolor;border-left-color:transparent';
+	document.body.append(gap);
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	const { first, middle } = list();
+	first.toggleAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
+	expect(getComputedStyle(gap).color).toBe('rgba(0, 0, 0, 0)');
+	expect(gap.getAttributeNames()).toEqual(['style']);
+	expect(writes).toHaveBeenCalledOnce();
+});
+
+it.each([
+	'opacity:.5',
+	'mask-image:linear-gradient(white,black)',
+	'mix-blend-mode:multiply',
+	'background-image:linear-gradient(white,red)',
+	'color:black!important',
+	'background-color:white!important',
+])('preserves both sides of an inline pair under %s', (effect) => {
+	const panel = document.createElement('section');
+	panel.style.cssText = `background:white;color:black;${effect}`;
+	document.body.append(panel);
+	list();
+	expect(getComputedStyle(panel).backgroundColor).toBe(white);
+	expect(getComputedStyle(panel).color).toBe('rgb(0, 0, 0)');
+});
+
+it('resolves inline references in their own environment', () => {
+	const panel = document.createElement('section');
+	panel.style.cssText = 'color:red;background:currentcolor';
+	document.body.append(panel);
+	list();
+	expect(getComputedStyle(panel).backgroundColor).toBe(red);
+});
+
+it('retires provisional bindings when an unrelated image needs author colors', () => {
+	const panel = document.createElement('section');
+	panel.style.background = 'red';
+	document.body.append(panel);
+	list(`${listRules} article{background-image:linear-gradient(white,red)}`);
+	expect(getComputedStyle(panel).backgroundColor).toBe(red);
+	page.restore();
+	expect(document.adoptedStyleSheets).toHaveLength(0);
+	expect(panel.getAttributeNames()).toEqual(['style']);
+});
+
+it('rolls back both publications if the correction sheet fails', () => {
+	const badge = document.createElement('span');
+	badge.style.color = 'black';
+	document.body.append(badge);
+	vi.spyOn(CSSStyleSheet.prototype, 'replaceSync')
+		.mockReturnValueOnce(undefined)
+		.mockImplementationOnce(() => {
+			throw new Error('correction failed');
+		});
+	expect(() => list()).toThrow('correction failed');
+	expect(document.adoptedStyleSheets).toHaveLength(0);
+	expect(badge.getAttributeNames()).toEqual(['style']);
+});
+
 it('rechecks new subtrees and returns inline colors to their author on teardown', async () => {
 	const { main } = list();
 	const block = document.createElement('section');
@@ -497,8 +637,11 @@ it('reconsiders a dormant surface animation when it starts', async () => {
 	const { first } = list(`${listRules}
 		@keyframes pulse {from{background-color:red}to{background-color:white}}
 		article.active{animation:pulse 1s linear infinite paused}`);
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	first.dispatchEvent(new AnimationEvent('animationstart', { animationName: 'slide' }));
+	expect(writes).not.toHaveBeenCalled();
 	first.className = 'active';
-	first.dispatchEvent(new AnimationEvent('animationstart'));
+	first.dispatchEvent(new AnimationEvent('animationstart', { animationName: 'pulse' }));
 	await vi.waitFor(() => expect(getComputedStyle(first).backgroundColor).toBe(red));
 	page.restore();
 	expect(getComputedStyle(first).backgroundColor).toBe('rgb(255, 0, 0)');

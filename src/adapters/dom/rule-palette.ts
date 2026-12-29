@@ -144,5 +144,5 @@ export function compileRules(doc: Document, output: CSSStyleSheet, tuning: Tunin
 
 	const root = `:where(html){color-scheme:dark;background-color:${rgb(canvas)};color:${ink(black)}}`;
 	const css = root + parts.map((part) => (typeof part === 'string' ? part : ink(part))).join('');
-	return { css, verify, backgrounds, inks, animated };
+	return { css, verify, backgrounds, inks, animated, brightest };
 }

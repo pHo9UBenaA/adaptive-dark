@@ -7,6 +7,7 @@ export function watchCoverage(
 	doc: Document,
 	backgrounds: ReadonlySet<string>,
 	inks: ReadonlySet<string>,
+	corrected: (node: Element, fill: string) => boolean,
 	refresh: () => void
 ) {
 	let read = colorReader();
@@ -30,8 +31,9 @@ export function watchCoverage(
 			return true;
 		const fill = style.backgroundColor;
 		const ink = style.color;
-		if (backgrounds.has(fill) && inks.has(ink)) return false;
-		if (!backgrounds.has(fill)) {
+		const known = backgrounds.has(fill) || corrected(element, fill);
+		if (known && inks.has(ink)) return false;
+		if (!known) {
 			if (!fill.startsWith('oklab(')) return true;
 			const surface = read(fill);
 			if (surface?.alpha !== 1 || luminance(surface.color) >= 0.18) return true;

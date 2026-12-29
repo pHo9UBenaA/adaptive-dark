@@ -1,37 +1,32 @@
 import type { Tuning } from '../../domain/palette';
+import { inlineCorrections } from './inline-corrections';
 import { watchCoverage } from './rule-coverage';
-import { compileRules, needsBackdrop } from './rule-palette';
+import { compileRules } from './rule-palette';
 
-function needsResolution(node: Element) {
-	if (node.shadowRoot || node.matches('dialog,[role=dialog],[popover]')) return true;
-	if (!(node instanceof HTMLElement) || !node.hasAttribute('style')) return false;
-	const { style } = node;
-	return Boolean(
-		style.color || style.background || style.backgroundColor || needsBackdrop(style)
-	);
-}
-
-function checkTree(root: Element) {
-	if (needsResolution(root)) return true;
-	for (const child of root.querySelectorAll('*')) if (needsResolution(child)) return true;
-	return false;
-}
-
-function changedInputs(records: MutationRecord[]) {
+function changedInputs(
+	records: MutationRecord[],
+	corrections: ReturnType<typeof inlineCorrections>
+) {
 	for (const record of records) {
 		if (record.target instanceof HTMLStyleElement) return true;
 		if (
 			record.type === 'attributes' &&
 			record.target instanceof Element &&
-			needsResolution(record.target)
+			!corrections.inspect(record.target)
 		)
 			return true;
-		for (const node of record.addedNodes) {
-			if (node instanceof Element && (node.matches('style,link') || checkTree(node)))
-				return true;
-		}
 		for (const node of record.removedNodes) {
-			if (node instanceof Element && node.matches('style,link')) return true;
+			if (!(node instanceof Element)) continue;
+			if (node.matches('style,link')) return true;
+			if (!node.isConnected) corrections.forget(node);
+		}
+		for (const node of record.addedNodes) {
+			if (
+				node instanceof Element &&
+				node.isConnected &&
+				(node.matches('style,link') || !corrections.tree(node))
+			)
+				return true;
 		}
 	}
 	return false;
@@ -41,10 +36,11 @@ export function renderRules(
 	doc: Document,
 	output: CSSStyleSheet,
 	tuning: Tuning,
-	refresh: () => void
+	refresh: () => void,
+	attribute: string
 ) {
 	const plan = compileRules(doc, output, tuning);
-	if (!plan || checkTree(doc.documentElement)) return;
+	if (!plan) return;
 	const { animated } = plan;
 	if (
 		animated.size &&
@@ -56,23 +52,35 @@ export function renderRules(
 			)
 	)
 		return;
+	const corrections = inlineCorrections(doc, attribute, plan.brightest, tuning);
+	if (!corrections.tree(doc.documentElement)) return;
 	output.replaceSync(plan.css);
 	doc.adoptedStyleSheets.push(output);
-	const coverage = plan.verify
-		? watchCoverage(doc, plan.backgrounds, plan.inks, refresh)
-		: undefined;
-	if (plan.verify && !coverage) {
-		doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((sheet) => sheet !== output);
-		output.replaceSync('');
-		return;
+	let coverage: ReturnType<typeof watchCoverage>;
+	try {
+		corrections.publish();
+		if (plan.verify) {
+			coverage = watchCoverage(doc, plan.backgrounds, plan.inks, corrections.covers, refresh);
+			if (!coverage) {
+				corrections.stop();
+				doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((sheet) => sheet !== output);
+				return;
+			}
+		}
+	} catch (error) {
+		corrections.stop();
+		throw error;
 	}
 	function started(event: AnimationEvent) {
 		if (animated.has(event.animationName)) refresh();
 	}
 	if (animated.size) doc.addEventListener('animationstart', started, true);
 	const observer = new MutationObserver((records) => {
-		if (changedInputs(records)) refresh();
-		else coverage?.schedule();
+		const inputs = records.filter((record) => record.attributeName !== attribute);
+		if (!inputs.length) return;
+		if (changedInputs(inputs, corrections)) return refresh();
+		corrections.publish();
+		coverage?.schedule();
 	});
 	observer.observe(doc, {
 		childList: true,
@@ -86,6 +94,7 @@ export function renderRules(
 			doc.removeEventListener('animationstart', started, true);
 			observer.disconnect();
 			coverage?.stop();
+			corrections.stop();
 		},
 	};
 }
