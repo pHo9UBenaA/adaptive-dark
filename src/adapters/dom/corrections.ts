@@ -134,6 +134,7 @@ export function createCorrections(
 	// Only these corrections hide the author input. Read them together and restore
 	// their markers before yielding; the selector and correction sheets stay active.
 	function recheck(batch: HTMLElement[], uncovered: (node: HTMLElement) => boolean) {
+		if (!bindings.size) return batch.some(uncovered);
 		const suspended: HTMLElement[] = [];
 		for (const node of batch) {
 			if (bindings.get(node)?.kind !== 'resolved') continue;

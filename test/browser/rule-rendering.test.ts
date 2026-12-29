@@ -629,6 +629,31 @@ it('uses the planned parent surface for a child with independent foreign ink', (
 	expect(getComputedStyle(first).color).toBe('rgb(232, 232, 232)');
 });
 
+it('localizes an unmatched translucent surface on a fully readable page', async () => {
+	vi.useFakeTimers();
+	const { first, middle } = list(`${listRules}
+		article:first-child {background-color:rgba(255,0,0,.5)}
+		article:first-child.flat {background:white}`);
+	expect(getComputedStyle(first).backgroundColor).toBe('rgba(106, 0, 0, 0.5)');
+	first.toggleAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
+	first.className = 'flat';
+	await Promise.resolve();
+	vi.advanceTimersByTime(40);
+	expect(getComputedStyle(first).backgroundColor).toBe(dark);
+	expect(first.getAttributeNames().sort()).toEqual(['aria-current', 'class']);
+});
+
+it('remaps low-alpha literal ink only where the displayed pair needs correction', () => {
+	const { first, middle } = list(`${listRules} article:first-child {color:rgba(0,0,0,.1)}`);
+	const text = colorReader()(getComputedStyle(first).color);
+	if (!text) throw new Error('Expected visible text');
+	expect(text.alpha).toBeGreaterThan(0.5);
+	expect(text.alpha).toBeLessThan(1);
+	first.toggleAttribute('aria-current');
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
+});
+
 it('does not retain an opacity correction when a selector becomes transparent', async () => {
 	vi.useFakeTimers();
 	const { first } = list(

@@ -209,5 +209,5 @@ export function compileRules(
 			.join('') +
 		`@property --${attribute}-background-color{syntax:'*';inherits:false;initial-value:transparent}` +
 		`@property --${attribute}-ink{syntax:'<color>';inherits:true;initial-value:${ink(black)}}`;
-	return { css, verify, opaque, backgrounds, inks, animated, brightest };
+	return { css, verify, backgrounds, inks, animated, brightest };
 }

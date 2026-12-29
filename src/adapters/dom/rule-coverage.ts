@@ -8,7 +8,7 @@ import type { compileRules } from './rule-palette';
 // Inspect the displayed colors without suspending the output sheet.
 export function watchCoverage(
 	doc: Document,
-	{ backgrounds, inks, opaque }: NonNullable<ReturnType<typeof compileRules>>,
+	{ backgrounds, inks }: NonNullable<ReturnType<typeof compileRules>>,
 	corrections: Corrections,
 	refresh: () => void
 ) {
@@ -50,7 +50,8 @@ export function watchCoverage(
 				surface?.alpha !== 1 ||
 				luminance(surface.color) >= 0.18
 			) {
-				if (!opaque) return true;
+				// A currentColor surface can already contain the transformed ink.
+				if (inks.has(fill)) return true;
 				const backing = element.parentElement ? backdrop(element.parentElement) : undefined;
 				return !corrections.resolve(element, read, ink, backing ?? [0, 0, 0], fill);
 			}
@@ -63,9 +64,12 @@ export function watchCoverage(
 		const surface = read(fill)?.color ?? backdrop(element.parentElement);
 		if (!surface) return true;
 		if (!meetsContrast(contrast(text.color, surface), 'text'))
-			return !opaque || !corrections.resolve(element, read, ink, surface);
+			return !corrections.resolve(element, read, ink, surface);
 		const minimum = textOpacity(text.color, surface, text.alpha);
-		if (minimum > text.alpha) return !corrections.raiseOpacity(element, style, minimum);
+		if (minimum > text.alpha) {
+			if (corrections.raiseOpacity(element, style, minimum)) return false;
+			return !corrections.resolve(element, read, ink, surface);
+		}
 		corrections.releaseInk(element);
 		return false;
 	}
@@ -106,8 +110,7 @@ export function watchCoverage(
 				}
 				if (next.value.isConnected) batch.push(next.value);
 			}
-			if (opaque ? corrections.recheck(batch, uncovered) : batch.some(uncovered))
-				return refresh();
+			if (corrections.recheck(batch, uncovered)) return refresh();
 			if (!scan) break;
 			if (performance.now() >= deadline) {
 				// Do not leave an already detected exception uncorrected across a paint.
