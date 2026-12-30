@@ -1,14 +1,13 @@
 import { recolor, type RGB, type Tuning } from '../../domain/palette';
+import { black, white, mapSurface } from '../../domain/rendering';
 import { blend, textOpacity } from '../../domain/theme';
 import { colorReader } from './colors';
 import { lightGradient } from './gradient';
-import type { AnimatedPaint, Motion } from './motion';
 
 export type Backdrop = RGB | 'unknown' | 'isolated';
 export type Paint = { background: Backdrop; rule: string };
 
-const white: RGB = [255, 255, 255];
-export const black: RGB = [0, 0, 0];
+type AuthorPaint = { ink: string; fill: string };
 
 type DecorationCheck = (
 	element: Element,
@@ -54,9 +53,7 @@ function boundary(
 export function createPainter(
 	tuning: Tuning,
 	accent: RGB | undefined,
-	decoration?: DecorationCheck,
-	targets?: ReadonlyMap<Element, ReadonlyMap<string, string>>,
-	motion?: Motion
+	decoration?: DecorationCheck
 ) {
 	const read = colorReader();
 	// A one-entry cache covers adjacent list rows without retaining pages of unique colors.
@@ -66,18 +63,13 @@ export function createPainter(
 		element: Element | null,
 		style: CSSStyleDeclaration,
 		inherited: Backdrop,
-		protect: boolean,
-		animated?: AnimatedPaint
+		author?: AuthorPaint
 	): Paint {
 		const root = element !== null && element === element.ownerDocument.documentElement;
 		const page = root || (element !== null && element === element.ownerDocument.body);
-		const end = element ? targets?.get(element) : undefined;
-		const fill = end?.get('background-color') ?? style.backgroundColor;
-		const ink = end?.get('color') ?? style.color;
-		if (animated === 'ink') return { background: 'unknown', rule: '' };
-		if (animated === 'surface')
-			return { background: 'unknown', rule: `color:${ink}!important` };
-		const treatment = protect ? 'unknown' : boundary(element, style, inherited, decoration);
+		const fill = author?.fill ?? style.backgroundColor;
+		const ink = author?.ink ?? style.color;
+		const treatment = boundary(element, style, inherited, decoration);
 		const gradient =
 			treatment === 'image' ? lightGradient(style, page, tuning, read) : undefined;
 		const tile = treatment === 'tile';
@@ -86,18 +78,14 @@ export function createPainter(
 			: (read(fill) ?? (root ? { color: white, alpha: 1 } : undefined));
 		const blocked =
 			treatment === 'image' ? 'unknown' : treatment === 'tile' ? undefined : treatment;
-		if (
-			!animated &&
-			!gradient &&
-			(blocked || (inherited === 'unknown' && source?.alpha !== 1))
-		) {
+		if (!gradient && (blocked || (inherited === 'unknown' && source?.alpha !== 1))) {
 			// A changed ancestor must not lighten inherited text over an untouched image.
 			const rule = typeof inherited === 'string' ? '' : `color:${ink}!important`;
 			return { background: blocked ?? inherited, rule };
 		}
 		const elevated = element?.matches('dialog,[role=dialog],[popover]');
 		const bordered = style.borderStyle !== 'none';
-		const ordinary = !page && !bordered && !elevated && !gradient && !animated;
+		const ordinary = !page && !bordered && !elevated && !gradient && !tile;
 		if (
 			ordinary &&
 			previous?.parent === inherited &&
@@ -111,16 +99,12 @@ export function createPainter(
 		const set = (property: string, color: RGB, alpha = 1) =>
 			declarations.push(`${property}:rgb(${color.join(' ')} / ${alpha})!important`);
 		let background = base;
-		if (animated) background = animated;
-		else if (gradient) {
+		if (gradient) {
 			declarations.push(`background-image:${gradient.image}!important`);
 			background = gradient.upper;
 		} else if (source) {
 			const { color, alpha } = source;
-			let surface = recolor(color, page ? 'page' : 'surface', base, tuning);
-			if (elevated) surface = blend(white, surface, 0.06);
-			if (accent && !(page && tuning.oled) && Math.max(...color) - Math.min(...color) < 12)
-				surface = blend(accent, surface, (0.03 * tuning.saturation) / 100);
+			const surface = mapSurface(color, page ? 'page' : 'surface', tuning, accent, elevated);
 			set('background-color', surface, alpha);
 			background = alpha === 1 ? surface : blend(surface, base, alpha);
 		}
@@ -133,9 +117,7 @@ export function createPainter(
 			for (const side of ['top', 'right', 'bottom', 'left']) {
 				const border = `border-${side}`;
 				if (style.getPropertyValue(`${border}-style`) === 'none') continue;
-				const paint = read(
-					end?.get(`${border}-color`) ?? style.getPropertyValue(`${border}-color`)
-				);
+				const paint = read(style.getPropertyValue(`${border}-color`));
 				if (paint)
 					set(
 						`${border}-color`,
@@ -154,23 +136,20 @@ export function createPainter(
 	return function paint(
 		element: Element,
 		inherited: Backdrop,
-		protect = false,
-		generated = false
+		options: { style?: CSSStyleDeclaration; author?: AuthorPaint; generated?: boolean } = {}
 	): Paint {
-		const boxes = motion?.get(element);
 		const host = resolve(
 			element,
-			getComputedStyle(element),
+			options.style ?? getComputedStyle(element),
 			inherited,
-			protect,
-			boxes?.get('')
+			options.author
 		);
-		if (!generated) return host;
+		if (!options.generated) return host;
 		let rule = host.rule;
 		for (const pseudo of ['::before', '::after']) {
 			const style = getComputedStyle(element, pseudo);
 			if (style.content === 'none' || style.content === 'normal') continue;
-			const content = resolve(null, style, host.background, false, boxes?.get(pseudo));
+			const content = resolve(null, style, host.background);
 			if (content.rule) rule += `;&${pseudo}{${content.rule}}`;
 		}
 		return { background: host.background, rule };

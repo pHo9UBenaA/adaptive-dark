@@ -1,22 +1,14 @@
-import { recolor, type RGB, type Tuning } from '../../domain/palette';
+import type { RGB, Tuning } from '../../domain/palette';
+import { sharedColors } from '../../domain/rendering';
 
 export function rgb(color: RGB) {
 	return `rgb(${color.join(', ')})`;
 }
 
-export function sharedPalette(tuning: Tuning, fixed: boolean) {
-	const black: RGB = [0, 0, 0];
-	const white: RGB = [255, 255, 255];
-	const page = recolor(white, 'page', black, tuning);
-	const surface = recolor(white, 'surface', black, tuning);
-	const control = recolor([130, 130, 130], 'surface', black, tuning);
-	const raised = recolor([50, 50, 50], 'surface', black, tuning);
-	const selected = recolor([50, 100, 180], 'surface', black, tuning);
-	const text = recolor(black, 'text', selected, tuning);
-	const link = recolor([30, 85, 150], 'text', selected, tuning);
-	const border = recolor(black, 'border', selected, tuning);
+export function sharedPalette(tuning: Tuning, standalone: boolean) {
+	const { page, surface, control, raised, selected, text, link, border } = sharedColors(tuning);
 	// The fixed sheet must stand on its own. In selector mode, site rules supply the surfaces.
-	const priority = fixed ? '!important' : '';
+	const priority = standalone ? '!important' : '';
 	function pair(selector: string, fill: RGB, end = priority) {
 		return `:where(${selector}){background-color:${rgb(fill)}${end};color:${rgb(text)}${end}}`;
 	}
@@ -26,10 +18,12 @@ export function sharedPalette(tuning: Tuning, fixed: boolean) {
 	const layout =
 		':where(div,section,aside,nav,header,footer,form,fieldset,ul,ol,li,dl,dt,dd,table,thead,tbody,tr,td,th,p,h1,h2,h3,h4,h5,h6,pre,code,blockquote,figure,figcaption):where(:not([style]))';
 	const css =
-		(fixed ? `${layout}{background-color:transparent!important;color:inherit!important}` : '') +
+		(standalone
+			? `${layout}{background-color:transparent!important;color:inherit!important}`
+			: '') +
 		`:where(html){color-scheme:dark${priority}}` +
 		pair('html,body', page) +
-		(fixed ? pair('main,article', surface) : '') +
+		(standalone ? pair('main,article', surface) : '') +
 		pair(controls, control) +
 		`:where(${controls},hr){border-color:${rgb(border)}${priority}}` +
 		pair('dialog,[popover]', raised) +

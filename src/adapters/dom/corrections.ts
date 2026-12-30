@@ -6,10 +6,11 @@ import {
 	type RGB,
 	type Tuning,
 } from '../../domain/palette';
+import { black, correctedInk } from '../../domain/rendering';
 import { blend, textOpacity } from '../../domain/theme';
 import { colorReader, type ColorReader } from './colors';
 import { correctionSheet, plainInline } from './correction-sheet';
-import { black, createPainter, type Backdrop } from './paint';
+import { createPainter, type Backdrop } from './paint';
 import type { createPatternReader } from './pattern';
 import type { RulePlan } from './rule-palette';
 
@@ -29,8 +30,7 @@ export function createCorrections(
 	const inkProperty = `--${attribute}-ink`;
 	const authorInk = `--${attribute}-color`;
 	const authorFill = `--${attribute}-background-color`;
-	const targets = new Map<Element, Map<string, string>>();
-	const paint = createPainter(tuning, plan.accent, patterns.read, targets);
+	const paint = createPainter(tuning, plan.accent, patterns.read);
 
 	function backing(node: Element): Backdrop {
 		for (let parent = node.parentElement; parent; parent = parent.parentElement) {
@@ -60,18 +60,17 @@ export function createCorrections(
 	}
 
 	function exceptional(node: HTMLElement, style: CSSStyleDeclaration, inherited: Backdrop) {
-		const inputs = new Map<string, string>();
-		inputs.set('color', originalInk(node, style));
-		if (
+		const mapped =
 			!node.style.backgroundColor &&
 			!node.style.background &&
-			plan.backgrounds.has(style.backgroundColor)
-		) {
-			inputs.set('background-color', style.getPropertyValue(authorFill) || 'transparent');
-		}
-		targets.set(node, inputs);
-		const result = paint(node, inherited);
-		targets.delete(node);
+			plan.backgrounds.has(style.backgroundColor);
+		const fill = mapped
+			? style.getPropertyValue(authorFill) || 'transparent'
+			: style.backgroundColor;
+		const result = paint(node, inherited, {
+			style,
+			author: { fill, ink: originalInk(node, style) },
+		});
 		if (typeof result.background === 'string') {
 			protect(node, result.background === 'isolated');
 			return;
@@ -161,14 +160,9 @@ export function createCorrections(
 			rule.push(`background-color:rgb(${surface.join(' ')} / ${source.alpha})!important`);
 		}
 		const text = read(ink);
-		if (
-			text &&
-			!meetsContrast(contrast(blend(text.color, background, text.alpha), background), 'text')
-		) {
-			const color = recolor(text.color, 'text', background, tuning);
-			const alpha = textOpacity(color, background, text.alpha);
-			rule.push(`color:rgb(${color.join(' ')} / ${alpha})!important`);
-		}
+		const replacement = text && correctedInk(text, background, tuning);
+		if (replacement)
+			rule.push(`color:rgb(${replacement.color.join(' ')} / ${replacement.alpha})!important`);
 		bind(node, 'resolved', rule.join(';'), fill ? background : undefined);
 	}
 

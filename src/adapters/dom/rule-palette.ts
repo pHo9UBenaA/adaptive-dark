@@ -1,12 +1,8 @@
 import { colorTransform, luminance, recolor, type RGB, type Tuning } from '../../domain/palette';
-import { blend } from '../../domain/theme';
-import type { Rendering } from '../../ports/page';
+import { black, white, mapSurface, type RenderingPolicy } from '../../domain/rendering';
 import { colorReader, inferAccent } from './colors';
 import { rgb, sharedPalette } from './shared-palette';
 import { sources } from './stylesheets';
-
-const black: RGB = [0, 0, 0];
-const white: RGB = [255, 255, 255];
 
 type PaintRole = 'page' | 'surface' | 'text';
 
@@ -28,27 +24,16 @@ function relative(value: string, role: PaintRole, tuning: Tuning) {
 export function compileRules(
 	doc: Document,
 	output: CSSStyleSheet,
-	tuning: Rendering,
+	tuning: Tuning,
 	attribute: string,
-	scope: Document | ShadowRoot = doc
+	scope: Document | ShadowRoot,
+	policy: RenderingPolicy
 ) {
 	const read = colorReader();
-	const fixed = tuning.colorStrategy === 'fixed';
-	const adaptive = (tuning.colorStrategy ?? 'adaptive') === 'adaptive';
-	const extras = tuning.additionalCorrections !== false;
-	const palette = adaptive ? undefined : sharedPalette(tuning, fixed);
-	const accent = adaptive ? inferAccent(doc, read) : undefined;
-	function background(source: RGB, role: 'page' | 'surface') {
-		const mapped = recolor(source, role, black, tuning);
-		if (
-			!accent ||
-			(role === 'page' && tuning.oled) ||
-			Math.max(...source) - Math.min(...source) >= 12
-		)
-			return mapped;
-		return blend(accent, mapped, (0.03 * tuning.saturation) / 100);
-	}
-	const canvas = palette?.page ?? background(white, 'page');
+	const { selectors, corrections: extras } = policy;
+	const palette = policy.shared ? sharedPalette(tuning, !selectors) : undefined;
+	const accent = palette ? undefined : inferAccent(doc, read);
+	const canvas = palette?.page ?? mapSurface(white, 'page', tuning, accent);
 	const backgrounds = new Set(['rgba(0, 0, 0, 0)', rgb(canvas), ...(palette?.backgrounds ?? [])]);
 	const inks = new Set<string>(palette?.inks);
 	let brightest = canvas;
@@ -103,7 +88,7 @@ export function compileRules(
 					`color:var(--${attribute}-ink)${end}`
 				);
 			else {
-				const surface = background(source.color, role);
+				const surface = mapSurface(source.color, role, tuning, accent);
 				backgrounds.add(rgb(surface));
 				if (luminance(surface) > luminance(brightest)) brightest = surface;
 				parts.push(`background-color:${rgb(surface)}${end}`);
@@ -112,7 +97,10 @@ export function compileRules(
 	}
 
 	const sheets = new Map(
-		Array.from(fixed ? [] : sources(scope, output), ({ sheet, entries }) => [sheet, entries])
+		Array.from(selectors ? sources(scope, output) : [], ({ sheet, entries }) => [
+			sheet,
+			entries,
+		])
 	);
 	function collect(entries: CSSRuleList, layered = false) {
 		for (const rule of entries) {
@@ -257,7 +245,7 @@ export function compileRules(
 	}
 
 	const pageImage =
-		(!fixed || extras) &&
+		(!palette || extras) &&
 		scope === doc &&
 		getComputedStyle(doc.body).backgroundImage !== 'none';
 	const root =
@@ -276,12 +264,10 @@ export function compileRules(
 			: '');
 	return {
 		css,
-		adaptive,
 		verify,
 		backgrounds,
 		inks,
 		animated,
-		brightest,
 		accent,
 		locked,
 		canvas,

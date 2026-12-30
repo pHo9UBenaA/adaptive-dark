@@ -1,9 +1,7 @@
 import type { Tuning } from '../domain/palette';
+import type { RenderingOptions } from '../domain/rendering';
 import type { ColorStrategy } from '../domain/settings';
-export type Rendering = Tuning & {
-	readonly additionalCorrections?: boolean;
-	readonly colorStrategy?: ColorStrategy;
-};
+export type Rendering = Tuning & RenderingOptions;
 
 export interface Page {
 	dark(): boolean;

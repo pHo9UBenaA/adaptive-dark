@@ -2,9 +2,8 @@ import { recolor, type RGB, type Tuning } from '../../domain/palette';
 import { colorReader } from './colors';
 import { sources } from './stylesheets';
 
-export type AnimatedPaint = RGB | 'ink' | 'surface';
+type AnimatedPaint = RGB | 'ink' | 'surface';
 type Boxes = Map<string, AnimatedPaint>;
-export type Motion = ReadonlyMap<Element, ReadonlyMap<string, AnimatedPaint>>;
 
 // Only complete, literal background stops have a mapping independent of the
 // consumer's inherited color. Never copy a shorthand or drop other properties.

@@ -94,6 +94,34 @@ it('tracks silent form state without polling CSS and resumes hidden corrections'
 	expect(scan).not.toHaveBeenCalled();
 });
 
+it('shares one form clock across corrected roots and drops removed roots', async () => {
+	vi.useFakeTimers();
+	const { row } = fixture('');
+	const shadow = row.attachShadow({ mode: 'open' });
+	const input = document.createElement('input');
+	input.type = 'radio';
+	const other = input.cloneNode();
+	if (!(other instanceof HTMLInputElement)) throw new Error('Missing radio');
+	input.checked = true;
+	shadow.append(input, other);
+	const timer = vi.spyOn(window, 'setInterval');
+	page.apply({ ...fixed, additionalCorrections: true });
+	expect(timer).toHaveBeenCalledOnce();
+	const query = vi.spyOn(shadow, 'querySelectorAll');
+	input.checked = false;
+	other.checked = true;
+	vi.advanceTimersByTime(500);
+	expect(query).toHaveBeenCalledWith(':checked');
+	expect(query).toHaveBeenCalledWith('*');
+	row.remove();
+	await Promise.resolve();
+	query.mockClear();
+	const remaining = vi.spyOn(document, 'querySelectorAll');
+	vi.advanceTimersByTime(500);
+	expect(query).not.toHaveBeenCalled();
+	expect(remaining).toHaveBeenCalledWith(':checked');
+});
+
 it('keeps nested layout containers transparent and readable in fixed mode', () => {
 	const { row } = fixture('main,div{background:white;color:black} h2{color:navy}');
 	const main = document.createElement('main');

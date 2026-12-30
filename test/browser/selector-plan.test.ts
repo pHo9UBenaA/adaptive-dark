@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createPage } from '../../src/adapters/dom/page';
 import { compileRules } from '../../src/adapters/dom/rule-palette';
 import { defaults } from '../../src/domain/palette';
+import { renderingPolicy } from '../../src/domain/rendering';
 
 const page = createPage(document);
 function fixture(css: string) {
@@ -13,7 +14,14 @@ function fixture(css: string) {
 	return item;
 }
 function plan() {
-	return compileRules(document, new CSSStyleSheet(), defaults, 'data-test');
+	return compileRules(
+		document,
+		new CSSStyleSheet(),
+		defaults,
+		'data-test',
+		document,
+		renderingPolicy({})
+	);
 }
 afterEach(() => {
 	page.restore();
@@ -87,7 +95,14 @@ it.each(['', '!important'])('retains reset order and priority for all:initial%s'
 it('keeps the document canvas out of a shadow plan', () => {
 	const item = fixture('body{background:url(data:,)}');
 	const shadow = item.attachShadow({ mode: 'open' });
-	const result = compileRules(document, new CSSStyleSheet(), defaults, 'data-local', shadow);
+	const result = compileRules(
+		document,
+		new CSSStyleSheet(),
+		defaults,
+		'data-local',
+		shadow,
+		renderingPolicy({})
+	);
 	expect(result.pageImage).toBe(false);
 	expect(result.css).not.toContain('html');
 	expect(plan().pageImage).toBe(true);

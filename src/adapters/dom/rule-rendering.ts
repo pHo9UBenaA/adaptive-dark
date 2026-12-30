@@ -1,4 +1,5 @@
-import type { Rendering } from '../../ports/page';
+import type { Tuning } from '../../domain/palette';
+import type { RenderingPolicy } from '../../domain/rendering';
 import { colorReader, inferAccent } from './colors';
 import { createCorrections } from './corrections';
 import { formState } from './form-state';
@@ -24,11 +25,12 @@ function changesControls(record: MutationRecord) {
 export function renderRules(
 	doc: Document,
 	output: CSSStyleSheet,
-	tuning: Rendering,
+	tuning: Tuning,
 	refresh: () => void,
 	attribute: string,
 	patterns = createPatternReader(doc),
-	restore: () => void = stop
+	restore: () => void,
+	policy: RenderingPolicy
 ) {
 	const active = new Map<Scope, { stop: () => void; images?: () => void }>();
 	const watchForms = formState(doc);
@@ -49,15 +51,15 @@ export function renderRules(
 			}
 	}
 	function attach(scope: Scope, sheet: CSSStyleSheet) {
-		const plan = compileRules(doc, sheet, tuning, attribute, scope);
+		const plan = compileRules(doc, sheet, tuning, attribute, scope, policy);
 		function detach() {
 			scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((item) => item !== sheet);
 		}
 		sheet.replaceSync(plan.css);
 		scope.adoptedStyleSheets.push(sheet);
 		active.set(scope, { stop: detach });
-		if (tuning.additionalCorrections !== false) return correct(scope, plan, detach);
-		if (tuning.colorStrategy === 'fixed') return;
+		if (policy.corrections) return correct(scope, plan, detach);
+		if (!policy.selectors) return;
 
 		// Selector changes are native. Only new scopes and stylesheet edits need JS.
 		function scan(root: Scope | Element) {
@@ -148,13 +150,7 @@ export function renderRules(
 				if (node instanceof HTMLElement) visit(node);
 		}
 		function updateMotion() {
-			const motion = motionPlan(
-				doc,
-				output,
-				tuning,
-				doc.getAnimations(),
-				tuning.colorStrategy !== 'fixed'
-			);
+			const motion = motionPlan(doc, output, tuning, doc.getAnimations(), policy.selectors);
 			for (const node of animations) corrections.inspect(node);
 			animations.clear();
 			for (const [node, boxes] of motion.targets) {
@@ -175,7 +171,7 @@ export function renderRules(
 			corrections.publish();
 		}
 		const displayedAccent = () =>
-			plan.adaptive ? inferAccent(doc, colorReader())?.join() : undefined;
+			!policy.shared ? inferAccent(doc, colorReader())?.join() : undefined;
 		function mutations(records: MutationRecord[]) {
 			const inputs = records.filter((record) => record.attributeName !== attribute);
 			if (!inputs.length) return;
@@ -208,7 +204,7 @@ export function renderRules(
 					}
 				}
 			}
-			if (plan.adaptive && inputs.some(changesControls) && displayedAccent() !== accent)
+			if (!policy.shared && inputs.some(changesControls) && displayedAccent() !== accent)
 				return refresh();
 			if (
 				changed.has(doc.body) &&

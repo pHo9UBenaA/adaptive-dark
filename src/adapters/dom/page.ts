@@ -1,15 +1,13 @@
-import { luminance, type RGB } from '../../domain/palette';
+import { luminance } from '../../domain/palette';
+import { black, white, renderingPolicy } from '../../domain/rendering';
 import { blend } from '../../domain/theme';
 import type { Page, Rendering } from '../../ports/page';
 import { colorReader } from './colors';
-import { black } from './paint';
 import { createPatternReader } from './pattern';
 import { rollbackOnError } from './rollback';
 import { renderRules } from './rule-rendering';
 import { watchStylesheets } from './stylesheets';
 import { transitionTargets } from './transitions';
-
-const white: RGB = [255, 255, 255];
 
 // SPA navigation often updates the title and script tags without changing the theme.
 function mayChangeTheme(record: MutationRecord) {
@@ -32,15 +30,14 @@ export function createPage(doc: Document): Page {
 	let stopSheets: (() => void) | undefined;
 
 	const guard = rollbackOnError(restore);
-	function watchTheme(refresh: () => void, strategy: Rendering['colorStrategy'] = 'adaptive') {
+	function watchTheme(refresh: () => void, strategy?: Rendering['colorStrategy']) {
 		theme?.disconnect();
 		cancelAnimationFrame(refreshFrame);
 		if (!rendering) {
 			stopSheets?.();
-			stopSheets =
-				strategy === 'fixed'
-					? undefined
-					: watchStylesheets(doc, () => [doc], sheet, refresh, guard);
+			stopSheets = renderingPolicy({ colorStrategy: strategy }).selectors
+				? watchStylesheets(doc, () => [doc], sheet, refresh, guard)
+				: undefined;
 		}
 		refreshTheme = refresh;
 		theme = new MutationObserver((records) => {
@@ -74,15 +71,25 @@ export function createPage(doc: Document): Page {
 
 	function apply(tuning: Rendering) {
 		resetOutput();
-		if (tuning.additionalCorrections === false) patterns.stop();
+		const policy = renderingPolicy(tuning);
+		if (!policy.corrections) patterns.stop();
 		function refresh() {
 			if (refreshTheme) refreshTheme();
 			else apply(tuning);
 		}
 		try {
-			const active = renderRules(doc, sheet, tuning, refresh, attribute, patterns, restore);
+			const active = renderRules(
+				doc,
+				sheet,
+				tuning,
+				refresh,
+				attribute,
+				patterns,
+				restore,
+				policy
+			);
 			rendering = active;
-			if (tuning.colorStrategy !== 'fixed')
+			if (policy.selectors)
 				stopSheets = watchStylesheets(doc, active.scopes, sheet, refresh, guard);
 		} catch (error) {
 			restore();

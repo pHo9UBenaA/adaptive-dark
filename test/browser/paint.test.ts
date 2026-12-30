@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createPage } from '../../src/adapters/dom/page';
-import { black, createPainter } from '../../src/adapters/dom/paint';
+import { createPainter } from '../../src/adapters/dom/paint';
 import { defaults } from '../../src/domain/palette';
+import { black } from '../../src/domain/rendering';
 
 const page = createPage(document);
 
@@ -18,7 +19,7 @@ it('emits only visible generated boxes with their own paint', () => {
 	const row = document.createElement('article');
 	const style = document.createElement('style');
 	document.body.append(style, row);
-	const rule = () => paint(row, black, false, true).rule;
+	const rule = () => paint(row, black, { generated: true }).rule;
 	expect(rule()).toBe(paint(row, black).rule);
 	expect(rule()).not.toContain('color-scheme');
 	style.textContent = `article::before{content:none;background:white}article::after{content:'badge';background:red}`;
