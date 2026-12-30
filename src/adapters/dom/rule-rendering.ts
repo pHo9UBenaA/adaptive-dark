@@ -92,12 +92,14 @@ export function renderRules(
 				attach(node.shadowRoot, auxiliarySheet());
 			if (
 				(node === doc.body && plan.pageImage) ||
-				(node.style.backgroundImage && node.style.backgroundImage !== 'none')
+				(node.hasAttribute('style') &&
+					node.style.backgroundImage &&
+					node.style.backgroundImage !== 'none')
 			)
 				images.add(node);
 			else images.delete(node);
 			if (!pairs.has(node)) corrections.inspect(node);
-			if (node.childElementCount === 2 || node.style.isolation) overlap(node);
+			if (node.childElementCount === 2 || members.has(node)) overlap(node);
 		}
 		function tree(root: Element | ShadowRoot, visit = inspect) {
 			if (root instanceof HTMLElement) visit(root);

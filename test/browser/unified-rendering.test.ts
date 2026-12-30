@@ -53,6 +53,33 @@ it.each([
 	expect(getComputedStyle(row).backgroundColor).toBe('rgb(255, 0, 0)');
 });
 
+it('does not materialize inline declarations for ordinary selector-only rows', () => {
+	const row = document.createElement('article');
+	const style = document.createElement('style');
+	style.textContent = 'article{background:white;color:black}';
+	document.body.append(style, row);
+	const inline = vi.spyOn(row, 'style', 'get');
+	page.apply(defaults);
+	expect(inline).not.toHaveBeenCalled();
+	expect(getComputedStyle(row).backgroundColor).toBe(dark);
+});
+
+it('releases CSS gradient corrections when a state selector removes the image', async () => {
+	const row = document.createElement('article');
+	const style = document.createElement('style');
+	style.textContent =
+		'article{background:white}article.paper{background:linear-gradient(white,ivory)}';
+	row.className = 'paper';
+	document.body.append(style, row);
+	page.apply(defaults);
+	expect(getComputedStyle(row).backgroundImage).toContain('rgb(29, 29, 29)');
+	row.className = '';
+	await Promise.resolve();
+	await new Promise(requestAnimationFrame);
+	expect(getComputedStyle(row).backgroundImage).toBe('none');
+	expect(getComputedStyle(row).backgroundColor).toBe(dark);
+});
+
 it('keeps the document and an open shadow independently responsive', async () => {
 	const style = document.createElement('style');
 	style.textContent = 'article{background:white}article.hot{background:red}';

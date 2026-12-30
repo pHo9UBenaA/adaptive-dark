@@ -87,7 +87,9 @@ export function createCorrections(
 				.filter((part) => !part.startsWith('color:'))
 				.join(';');
 		}
-		bind(node, 'exception', rule, result.background);
+		// CSS can remove a gradient without touching the inline declaration.
+		const selectorImage = style.backgroundImage !== 'none' && !node.style.backgroundImage;
+		bind(node, selectorImage ? 'resolved' : 'exception', rule, result.background);
 	}
 
 	// Literal inline declarations remain readable while the previous marker is active.
@@ -120,11 +122,12 @@ export function createCorrections(
 	function inspect(node: HTMLElement) {
 		const kind = get(node)?.kind;
 		if (node.closest(excluded)) return release(node);
-		const inline = node.style;
 		const inherited = backing(node);
 		if (inherited === 'isolated') return protect(node, true);
-		const effect = inline.backgroundImage && inline.backgroundImage !== 'none';
 		const elevated = node.matches('dialog,[role=dialog],[popover]');
+		if (!kind && !elevated && !node.hasAttribute('style')) return;
+		const inline = node.style;
+		const effect = inline.backgroundImage && inline.backgroundImage !== 'none';
 		if (
 			!effect &&
 			!elevated &&
