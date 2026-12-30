@@ -1,6 +1,6 @@
 # Adaptive Dark
 
-Adaptive Dark is a Chrome extension that adapts light pages to a dark palette on your device. It samples page colors, preserves recurring accents, and adjusts text and borders against their new backgrounds. No account, remote service, analytics, or site-specific conversion rules.
+Adaptive Dark is a Chrome extension that adapts light pages to a dark palette on your device. Choose shared colors or adapt the site's own palette. No account, remote service, analytics, or site-specific conversion rules.
 
 ## Try a local build
 
@@ -12,11 +12,21 @@ Use desktop Chrome 126 or later. [Build the extension](docs/development.md#setup
 
 The popup saves settings for the current scheme and hostname, including all ports. **Use global settings** removes that override. **Off** disables conversion but does not revoke permission. Manage permissions in Chrome's extension details.
 
+## Compare color strategies
+
+Start with **A · Fixed colors** and **Additional color corrections** off. This is the default for new profiles. Saving changes updates already injected pages without reloading. Preferences saved before these controls were added retain C with corrections on.
+
+- **A** uses a fixed stylesheet. It can miss site-specific text colors or hide a selection that relies only on a background change.
+- **B** applies shared colors through the site's readable CSS selectors. Try it if A loses contrast or state feedback.
+- **C** transforms the site's original colors and samples recurring accents. Use it when the site's color distinctions matter.
+
+Enable **Additional color corrections** to check individual elements for issues such as low contrast and bright inline backgrounds. This may slow down loading and interactions. The brightness, contrast, saturation, warmth and pure black controls apply in all three strategies.
+
 ## Limits
 
 Conversion runs in top-level documents. Chrome restricts some pages, including the Chrome Web Store and `chrome://` pages. Adaptive Dark does not recolor images, video, canvas, SVG or closed shadow roots directly.
 
-A patterned page may stay light even when cards on it turn dark. Adaptive Dark preserves text over uncertain backgrounds. It can darken light repeating page textures, simple light gradients and the surface behind thin separators. Checking a CSS image may cause an [extra request to the current site](docs/privacy.md). **Force on** overrides theme detection, not these safeguards.
+A patterned page may stay light even when cards on it turn dark. With additional corrections enabled, Adaptive Dark can darken light repeating page textures, simple light gradients and the surface behind thin separators. Checking a CSS image may cause an [extra request to the current site](docs/privacy.md). **Force on** overrides theme detection, not these safeguards.
 
 Complex overlays, transitions, CSS priorities and dynamic themes can affect the result. Contrast correction is best effort, not a guarantee of WCAG conformance. If a page becomes difficult to use, select **Off** for that site and save.
 
