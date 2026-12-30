@@ -3,6 +3,10 @@ import { accent } from '../../domain/theme';
 
 type Paint = { color: RGB; alpha: number };
 
+export function rgb(color: RGB) {
+	return `rgb(${color.join(', ')})`;
+}
+
 function parse(value: string): Paint | undefined {
 	const match = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(value);
 	if (match) {

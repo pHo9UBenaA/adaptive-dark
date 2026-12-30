@@ -21,6 +21,56 @@ async function grantedExtension(legacy = true) {
 	return extension;
 }
 
+test('keeps fixed role feedback distinct across pointer and keyboard input', async () => {
+	const { context, worker } = await grantedExtension(false);
+	try {
+		await expect
+			.poll(() => worker.evaluate(() => chrome.scripting.getRegisteredContentScripts()))
+			.toHaveLength(1);
+		const page = await context.newPage();
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.route('https://granted.test/**', (route) =>
+			route.fulfill({
+				contentType: 'text/html',
+				body: `<!doctype html><style>body{background:white}button{background:white;color:black}</style>
+			<nav><button>Inbox</button><button aria-pressed="true">Starred</button><button disabled>Disabled</button></nav>
+			<main><div role="menu"><div role="menuitem" tabindex="0">More</div></div></main>`,
+			})
+		);
+		await page.goto('https://granted.test/');
+		const inbox = page.getByRole('button', { name: 'Inbox' });
+		const selected = page.getByRole('button', { name: 'Starred' });
+		const disabled = page.getByRole('button', { name: 'Disabled' });
+		const background = (target: typeof inbox) =>
+			target.evaluate((node) => getComputedStyle(node).backgroundColor);
+		await expect(inbox).toHaveCSS('background-color', 'rgb(48, 48, 48)');
+		const normal = await background(inbox);
+		const pressed = await background(selected);
+		const inactive = await background(disabled);
+		await inbox.hover();
+		const hover = await background(inbox);
+		await page.mouse.down();
+		const active = await background(inbox);
+		await page.mouse.up();
+		expect(new Set([normal, hover, active, pressed]).size).toBe(4);
+		await selected.hover();
+		expect(await background(selected)).toBe(pressed);
+		await disabled.hover();
+		expect(await background(disabled)).toBe(inactive);
+		await inbox.focus();
+		await page.keyboard.press('Tab');
+		await expect(selected).toBeFocused();
+		await expect(selected).toHaveCSS('outline-style', 'solid');
+		await expect(selected).toHaveCSS('outline-offset', '2px');
+		expect(await background(selected)).toBe(pressed);
+		const item = page.getByRole('menuitem');
+		await item.hover();
+		expect(await background(item)).toBe(hover);
+	} finally {
+		await context.close();
+	}
+});
+
 test('switches all six strategies on an injected page and restores global settings', async () => {
 	const { context, worker } = await grantedExtension(false);
 	try {

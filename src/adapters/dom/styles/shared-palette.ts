@@ -1,31 +1,21 @@
 import type { RGB, Tuning } from '../../../domain/palette';
 import { sharedColors } from '../../../domain/rendering';
-
-export function rgb(color: RGB) {
-	return `rgb(${color.join(', ')})`;
-}
+import { rgb } from '../colors';
+import { fixedPalette } from './fixed-styles';
 
 export function sharedPalette(tuning: Tuning, standalone: boolean) {
+	if (standalone) return fixedPalette(tuning);
 	const { page, surface, control, raised, selected, text, link, border } = sharedColors(tuning);
-	// The fixed sheet must stand on its own. In selector mode, site rules supply the surfaces.
-	const priority = standalone ? '!important' : '';
-	function pair(selector: string, fill: RGB, end = priority) {
+	// In selector mode, leave ordinary surfaces open to the compiled site rules.
+	function pair(selector: string, fill: RGB, end = '') {
 		return `:where(${selector}){background-color:${rgb(fill)}${end};color:${rgb(text)}${end}}`;
 	}
 	const controls = 'button,input:not([type=image]),textarea,select,[role=button]';
-	// A light wrapper behind fixed light ink is unreadable. Let the canvas
-	// show through layout boxes instead of painting every nested box opaque.
-	const layout =
-		':where(div,section,aside,nav,header,footer,form,fieldset,ul,ol,li,dl,dt,dd,table,thead,tbody,tr,td,th,p,h1,h2,h3,h4,h5,h6,pre,code,blockquote,figure,figcaption)';
 	const css =
-		(standalone
-			? `${layout}{background-color:transparent!important;color:inherit!important}`
-			: '') +
-		`:where(html){color-scheme:dark${priority}}` +
+		`:where(html){color-scheme:dark}` +
 		pair('html,body', page) +
-		(standalone ? pair('main,article', surface) : '') +
 		pair(controls, control) +
-		`:where(${controls},hr){border-color:${rgb(border)}${priority}}` +
+		`:where(${controls},hr){border-color:${rgb(border)}}` +
 		pair('dialog,[popover]', raised) +
 		pair('button:enabled:hover,[role=button]:hover', raised, '!important') +
 		pair(
@@ -33,7 +23,7 @@ export function sharedPalette(tuning: Tuning, standalone: boolean) {
 			selected,
 			'!important'
 		) +
-		`:where(a[href]){color:${rgb(link)}${priority}}`;
+		`:where(a[href]){color:${rgb(link)}}`;
 	return {
 		css,
 		page,

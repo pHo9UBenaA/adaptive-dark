@@ -261,7 +261,7 @@ it.each([fixed, palette])(
 		row.append(button, article, dialog, link);
 		page.apply(settings);
 		expect(getComputedStyle(document.documentElement).colorScheme).toBe('dark');
-		expect(fill(article)).toBe(settings === fixed ? 'rgb(29, 29, 29)' : 'rgba(0, 0, 0, 0)');
+		expect(fill(article)).toBe(settings === fixed ? 'rgb(35, 35, 35)' : 'rgba(0, 0, 0, 0)');
 		expect(fill(button) === 'rgb(29, 29, 29)').toBe(settings === palette);
 		expect(fill(dialog)).not.toBe(fill(button));
 		const color = getComputedStyle(link).color;
