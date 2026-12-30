@@ -112,6 +112,18 @@ it('keeps the same CSS timeline and restores the latest author edit', () => {
 	expect(active.currentTime).toBe(1500);
 });
 
+it('does not bind a sampled animation frame as a static residual color', async () => {
+	const active = setup(pulse, '.unused{color:var(--ink)}');
+	page.apply(defaults);
+	expect(fill()).toBe('rgb(68, 15, 15)');
+	active.currentTime = 1000;
+	article.dispatchEvent(new Event('pointerover'));
+	await new Promise(requestAnimationFrame);
+	expect(fill()).toBe('rgb(106, 0, 0)');
+	active.currentTime = 0;
+	expect(fill()).toBe('rgb(29, 29, 29)');
+});
+
 it('keeps generated content and multiple consumers on the same mapped name', () => {
 	setup(pulse, `article::before{content:'badge';${animation}} aside{${animation}}`);
 	const aside = document.createElement('aside');

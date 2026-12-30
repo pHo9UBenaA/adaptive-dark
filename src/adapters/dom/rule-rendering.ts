@@ -45,7 +45,8 @@ export function renderRules(
 	}
 	function attach(scope: Scope, sheet: CSSStyleSheet) {
 		const plan = compileRules(doc, sheet, tuning, attribute, scope);
-		const corrections = createCorrections(scope, attribute, plan, tuning, patterns);
+		const animations = new Set<HTMLElement>();
+		const corrections = createCorrections(scope, attribute, plan, tuning, patterns, animations);
 		const controller = new AbortController();
 		const options = { capture: true, signal: controller.signal };
 		let coverage: ReturnType<typeof watchCoverage> | undefined;
@@ -53,7 +54,6 @@ export function renderRules(
 		const pairs = new WeakMap<Element, Element>();
 		const members = new Map<Element, Element[]>();
 		const images = new Set<HTMLElement>();
-		const animations = new Set<HTMLElement>();
 		let remaining = 32;
 		function overlap(group: Element) {
 			const pair = group.isConnected ? layers(group, remaining > 0) : undefined;

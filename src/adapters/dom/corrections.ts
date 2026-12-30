@@ -20,7 +20,8 @@ export function createCorrections(
 	attribute: string,
 	plan: RulePlan,
 	tuning: Tuning,
-	patterns: ReturnType<typeof createPatternReader>
+	patterns: ReturnType<typeof createPatternReader>,
+	animations: ReadonlySet<HTMLElement>
 ) {
 	const doc = scope instanceof Document ? scope : scope.ownerDocument;
 	const output = correctionSheet(scope, attribute);
@@ -172,7 +173,9 @@ export function createCorrections(
 	}
 
 	function check(node: HTMLElement, read: ColorReader) {
-		if (node.closest(excluded)) return;
+		// A sampled keyframe is not a static surface. An important correction
+		// would freeze it even after Chrome advances the animation timeline.
+		if (animations.has(node) || node.closest(excluded)) return;
 		const style = getComputedStyle(node);
 		if (style.display === 'none') return;
 		const kind = get(node)?.kind;
