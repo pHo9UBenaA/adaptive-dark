@@ -16,7 +16,7 @@ export function sharedPalette(tuning: Tuning, standalone: boolean) {
 	// A light wrapper behind fixed light ink is unreadable. Let the canvas
 	// show through layout boxes instead of painting every nested box opaque.
 	const layout =
-		':where(div,section,aside,nav,header,footer,form,fieldset,ul,ol,li,dl,dt,dd,table,thead,tbody,tr,td,th,p,h1,h2,h3,h4,h5,h6,pre,code,blockquote,figure,figcaption):where(:not([style]))';
+		':where(div,section,aside,nav,header,footer,form,fieldset,ul,ol,li,dl,dt,dd,table,thead,tbody,tr,td,th,p,h1,h2,h3,h4,h5,h6,pre,code,blockquote,figure,figcaption)';
 	const css =
 		(standalone
 			? `${layout}{background-color:transparent!important;color:inherit!important}`

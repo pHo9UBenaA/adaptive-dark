@@ -166,6 +166,27 @@ it('restores all roots if a silent state check fails after activation', () => {
 	expect(vi.getTimerCount()).toBe(0);
 });
 
+it('applies fixed layout colors regardless of inline styles and restores author edits', () => {
+	const { row } = fixture('.panel{background:white;color:black}');
+	row.className = 'panel';
+	row.style.height = '984px';
+	page.apply(fixed);
+	const style = getComputedStyle(row);
+	const inherited = getComputedStyle(document.body).color;
+	expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+	expect(style.color).toBe(inherited);
+	row.style.background = 'white';
+	row.style.color = 'black';
+	expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+	expect(style.color).toBe(inherited);
+	row.style.backgroundColor = 'red';
+	expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+	expect(style.height).toBe('984px');
+	page.restore();
+	expect(style.backgroundColor).toBe('rgb(255, 0, 0)');
+	expect(style.color).toBe('rgb(0, 0, 0)');
+});
+
 it('keeps nested layout containers transparent and readable in fixed mode', () => {
 	const { row } = fixture('main,div{background:white;color:black} h2{color:navy}');
 	const main = document.createElement('main');

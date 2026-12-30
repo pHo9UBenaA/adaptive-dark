@@ -20,7 +20,7 @@ Use the existing global and site settings, not another inheritance layer. Save a
 
 ## Rendering boundaries
 
-A without corrections publishes only document CSS. It does not walk the DOM for open shadow roots, infer accents, compile rules or poll CSSOM. Common layout boxes without a style attribute inherit ink and use a transparent background. This can erase a background-only state. Theme and access checks still run. With corrections enabled, A can inspect displayed styles but does not compile author keyframes. It cannot recover a state already hidden by its base CSS.
+A without corrections publishes only document CSS. It does not walk the DOM for open shadow roots, infer accents, compile rules or poll CSSOM. Common layout boxes inherit text color and use a transparent background even when they have inline styles. Inline `!important` declarations still take precedence. This can erase a background-only state. Theme and access checks still run. With corrections enabled, A can inspect displayed styles but does not compile author keyframes. It cannot recover a state already hidden by its base CSS.
 
 B uses the shared palette rather than transforming the original hue. It preserves alpha and gives selected interaction and relational selectors a distinct surface. This is a heuristic: `:has()` does not necessarily imply selection, and ordinary class changes can still map to the same color. Both B and C follow readable stylesheet edits and discover open shadow roots even with corrections off.
 
