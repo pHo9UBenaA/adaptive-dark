@@ -99,6 +99,36 @@ it('transfers inline ownership between roots regardless of observer order', asyn
 	expect(card.getAttributeNames()).toEqual(['style']);
 });
 
+it('samples the original document palette once, not after each root is painted', async () => {
+	const style = document.createElement('style');
+	style.textContent = 'button{background:blue} article{background:white}';
+	const article = document.createElement('article');
+	document.body.append(
+		style,
+		article,
+		document.createElement('button'),
+		document.createElement('button')
+	);
+	const host = document.createElement('div');
+	const shadow = host.attachShadow({ mode: 'open' });
+	const inner = document.createElement('article');
+	shadow.append(style.cloneNode(true), inner);
+	document.body.append(host);
+	const queries = vi.spyOn(document, 'querySelectorAll');
+	page.apply({ ...defaults, additionalCorrections: false });
+	const scans = () => queries.mock.calls.filter(([selector]) => selector.includes('a[href]'));
+	expect(scans()).toHaveLength(1);
+	expect(getComputedStyle(inner).backgroundColor).toBe(getComputedStyle(article).backgroundColor);
+	const another = document.createElement('aside');
+	another.attachShadow({ mode: 'open' });
+	shadow.append(another);
+	await Promise.resolve();
+	another.remove();
+	await Promise.resolve();
+	expect(shadow.adoptedStyleSheets).toHaveLength(1);
+	expect(scans()).toHaveLength(1);
+});
+
 it('never copies document keyframes into a shadow with its own definition', () => {
 	const host = document.createElement('div');
 	const shadow = host.attachShadow({ mode: 'open' });

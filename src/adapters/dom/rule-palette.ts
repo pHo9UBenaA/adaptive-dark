@@ -23,19 +23,22 @@ function important(priority: string) {
 	return priority ? '!important;' : ';';
 }
 
-export function compileRules(
-	doc: Document,
-	output: CSSStyleSheet,
-	tuning: Tuning,
-	attribute: string,
-	scope: Document | ShadowRoot,
-	policy: RenderingPolicy
-): { css: string; corrections?: CorrectionPlan } {
+// Once the first sheet is attached, document controls no longer show their author colors.
+export function basePalette(doc: Document, tuning: Tuning, policy: RenderingPolicy) {
 	const palette = policy.shared ? sharedPalette(tuning, !policy.selectors) : undefined;
+	const accent = palette ? undefined : inferAccent(doc, colorReader());
+	const canvas = palette?.page ?? mapSurface(white, 'page', tuning, accent);
+	return { palette, accent, canvas, tuning, policy };
+}
+
+export function compileRules(
+	scope: Document | ShadowRoot,
+	output: CSSStyleSheet,
+	attribute: string,
+	{ palette, accent, canvas, tuning, policy }: ReturnType<typeof basePalette>
+): { css: string; corrections?: CorrectionPlan } {
 	if (palette && !policy.selectors && !policy.corrections) return { css: palette.css };
 	const read = colorReader();
-	const accent = palette ? undefined : inferAccent(doc, read);
-	const canvas = palette?.page ?? mapSurface(white, 'page', tuning, accent);
 	const properties = policy.corrections ? paintProperties(attribute) : undefined;
 	const backgrounds = new Set(['rgba(0, 0, 0, 0)', rgb(canvas), ...(palette?.backgrounds ?? [])]);
 	const inks = new Set<string>(palette?.inks);
@@ -187,10 +190,10 @@ export function compileRules(
 	}
 	const pageImage =
 		(!palette || policy.corrections) &&
-		scope === doc &&
-		getComputedStyle(doc.body).backgroundImage !== 'none';
+		scope instanceof Document &&
+		getComputedStyle(scope.body).backgroundImage !== 'none';
 	const root =
-		scope === doc && !palette
+		scope instanceof Document && !palette
 			? `:where(html){color-scheme:dark;${pageImage ? '' : `background-color:${rgb(canvas)};color:${ink(black)}`}}`
 			: '';
 	const css =

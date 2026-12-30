@@ -5,7 +5,7 @@ import { watchCorrections } from './observation/corrections';
 import { observeMutations, visitTree, type Scope } from './observation/mutations';
 import type { createPatternReader } from './pattern';
 import type { Guard } from './rollback';
-import { compileRules } from './rule-palette';
+import { basePalette, compileRules } from './rule-palette';
 import { auxiliarySheet } from './stylesheets';
 
 type Activation = {
@@ -32,6 +32,7 @@ export function renderRules({
 	guard,
 }: Activation) {
 	const active = new Map<Scope, Subscription>();
+	const base = basePalette(doc, tuning, policy);
 	const watchForms = formState(doc, guard);
 	let serial = 0;
 	function stop() {
@@ -53,7 +54,7 @@ export function renderRules({
 	function attach(scope: Scope, sheet: CSSStyleSheet) {
 		// A moved node can be bound in its new root before the old observer releases it.
 		const marker = scope === doc ? markerPrefix : `${markerPrefix}-${++serial}`;
-		const plan = compileRules(doc, sheet, tuning, marker, scope, policy);
+		const plan = compileRules(scope, sheet, marker, base);
 		sheet.replaceSync(plan.css);
 		scope.adoptedStyleSheets.push(sheet);
 		const controller = new AbortController();
