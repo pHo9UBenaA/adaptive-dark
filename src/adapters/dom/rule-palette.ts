@@ -31,7 +31,8 @@ export function compileRules(
 	doc: Document,
 	output: CSSStyleSheet,
 	tuning: Tuning,
-	attribute: string
+	attribute: string,
+	scope: Document | ShadowRoot = doc
 ) {
 	const read = colorReader();
 	const accent = inferAccent(doc, read);
@@ -50,8 +51,7 @@ export function compileRules(
 	const inks = new Set<string>();
 	let brightest = canvas;
 	let verify = false;
-	let opaque = false;
-	let mapped = false;
+	const locked = `--${attribute}-locked`;
 	const animated = new Set<string>();
 	// A later rule may supply the surface without declaring the ink again.
 	// Defer literal text conversion until all possible surfaces are known.
@@ -95,17 +95,19 @@ export function compileRules(
 				parts.push(`background-color:${rgb(surface)}${end}`);
 			}
 		}
-		mapped = true;
 	}
 
-	function collect(entries: CSSRuleList, layered = false): boolean {
+	function collect(entries: CSSRuleList, layered = false) {
 		for (const rule of entries) {
 			// The author already established the order. Anonymous layers cannot be reopened.
 			if (rule instanceof CSSLayerStatementRule) continue;
 			if (rule instanceof CSSLayerBlockRule) {
-				if (!/^[\w.-]+$/.test(rule.name)) return false;
+				if (!/^[\w.-]+$/.test(rule.name)) {
+					verify = true;
+					continue;
+				}
 				parts.push(`@layer ${rule.name}{`);
-				if (!collect(rule.cssRules, true)) return false;
+				collect(rule.cssRules, true);
 				parts.push('}');
 				continue;
 			}
@@ -119,7 +121,7 @@ export function compileRules(
 				if (rule instanceof CSSMediaRule) group = '@media';
 				if (rule instanceof CSSSupportsRule) group = '@supports';
 				parts.push(`${group} ${rule.conditionText}{`);
-				if (!collect(rule.cssRules, layered)) return false;
+				collect(rule.cssRules, layered);
 				parts.push('}');
 				continue;
 			}
@@ -141,23 +143,42 @@ export function compileRules(
 				}
 				continue;
 			}
-			if (!(rule instanceof CSSStyleRule) || rule.cssRules.length) return false;
+			if (!(rule instanceof CSSStyleRule)) {
+				verify = true;
+				continue;
+			}
 			const { style, selectorText } = rule;
-			if (style.getPropertyValue('all')) return false;
 			// Layered important declarations outrank the unlayered correction sheet.
 			if (
 				layered &&
 				(style.getPropertyPriority('color') ||
 					style.getPropertyPriority('background-color'))
-			)
-				return false;
+			) {
+				verify = true;
+				parts.push(`${selectorText}{${locked}:1}`);
+				continue;
+			}
 			if (needsBackdrop(style) && /::?(before|after)\b/.test(selectorText)) continue;
 			verify ||= needsBackdrop(style);
 			const variable = /^var\(--[\w-]+\)$/.test(style.background);
 			const fill = variable ? style.background : style.backgroundColor;
-			if (!fill && !style.color && !style.borderColor && !style.borderStyle) continue;
+			const reset = style.getPropertyValue('all');
+			if (
+				!fill &&
+				!style.color &&
+				!style.borderColor &&
+				!style.borderStyle &&
+				!reset &&
+				!rule.cssRules.length
+			)
+				continue;
 			const role = /^(html|body|:root)$/.test(selectorText) ? 'page' : 'surface';
 			parts.push(`${selectorText}{`);
+			if (reset) {
+				verify = true;
+				const end = style.getPropertyPriority('all') ? '!important;' : ';';
+				parts.push(`background-color:${reset}${end}color:${reset}${end}`);
+			}
 			declaration(style.color, 'text', style.getPropertyPriority('color'));
 			declaration(
 				fill,
@@ -176,24 +197,22 @@ export function compileRules(
 					style.getPropertyPriority(property) ? '!important;' : ';'
 				);
 			}
+			if (rule.cssRules.length) collect(rule.cssRules, layered);
 			parts.push('}');
 		}
-		return true;
 	}
 
-	for (const { sheet, entries } of sources(doc, output)) {
-		if (sheet.disabled) continue;
+	for (const { sheet, entries } of sources(scope, output)) {
+		if (sheet.disabled || sheet.ownerRule) continue;
 		if (!entries) {
-			opaque = true;
 			verify = true;
 			continue;
 		}
 		const media = sheet.media.mediaText;
 		if (media) parts.push(`@media ${media}{`);
-		if (!collect(entries)) return;
+		collect(entries);
 		if (media) parts.push('}');
 	}
-	if (!mapped && !opaque) return;
 
 	function ink(color: RGB, role: 'text' | 'border' = 'text') {
 		const result = rgb(recolor(color, role, brightest, tuning));
@@ -201,13 +220,31 @@ export function compileRules(
 		return result;
 	}
 
-	const root = `:where(html){color-scheme:dark;background-color:${rgb(canvas)};color:${ink(black)}}`;
+	const pageImage = scope === doc && getComputedStyle(doc.body).backgroundImage !== 'none';
+	const root =
+		scope === doc
+			? `:where(html){color-scheme:dark;${pageImage ? '' : `background-color:${rgb(canvas)};color:${ink(black)}`}}`
+			: '';
 	const css =
 		root +
 		parts
 			.map((part) => (typeof part === 'string' ? part : ink(part.color, part.role)))
 			.join('') +
+		`@property ${locked}{syntax:'*';inherits:false;initial-value:0}` +
 		`@property --${attribute}-background-color{syntax:'*';inherits:false;initial-value:transparent}` +
 		`@property --${attribute}-ink{syntax:'<color>';inherits:true;initial-value:${ink(black)}}`;
-	return { css, verify, backgrounds, inks, animated, brightest };
+	return {
+		css,
+		verify,
+		backgrounds,
+		inks,
+		animated,
+		brightest,
+		accent,
+		locked,
+		canvas,
+		pageImage,
+	};
 }
+
+export type RulePlan = ReturnType<typeof compileRules>;

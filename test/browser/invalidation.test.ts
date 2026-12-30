@@ -21,14 +21,14 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it('processes animation lifecycle events in capture, locally and only while active', () => {
+it('ignores animation lifecycle events unrelated to painted keyframes', () => {
 	const { button, sibling } = fixture();
 	const reads = vi.spyOn(window, 'getComputedStyle');
 	for (const type of ['animationstart', 'animationend', 'animationcancel']) {
 		reads.mockClear();
 		button.dispatchEvent(new AnimationEvent(type, { bubbles: false }));
 		vi.advanceTimersByTime(20);
-		expect(reads).toHaveBeenCalledWith(button);
+		expect(reads).not.toHaveBeenCalledWith(button);
 		expect(reads).not.toHaveBeenCalledWith(sibling);
 	}
 	page.restore();
@@ -44,13 +44,13 @@ it('does not sample readable pages or rescan unrelated rows on local interaction
 	const reads = vi.spyOn(window, 'getComputedStyle');
 	button.dispatchEvent(new Event('pointerover'));
 	vi.advanceTimersByTime(20);
-	expect(reads).toHaveBeenCalledWith(button);
+	expect(reads).not.toHaveBeenCalledWith(button);
 	expect(reads).not.toHaveBeenCalledWith(sibling);
 	reads.mockClear();
 	const added = document.createElement('div');
 	list.prepend(added);
 	await Promise.resolve();
-	expect(reads).toHaveBeenCalledWith(added);
+	expect(reads).not.toHaveBeenCalledWith(added);
 	expect(reads).not.toHaveBeenCalledWith(button);
 	expect(reads).not.toHaveBeenCalledWith(list);
 	expect(reads).not.toHaveBeenCalledWith(sibling);
@@ -116,16 +116,21 @@ it.each([false, true])(
 	}
 );
 
-it('cancels both delivery paths if disabled during an insertion burst', async () => {
+it('discards pending work if disabled during an insertion burst', async () => {
 	const { list } = fixture();
 	list.append(document.createElement('div'));
 	await Promise.resolve();
 	list.append(document.createElement('div'));
 	await Promise.resolve();
-	const disconnect = vi.spyOn(ResizeObserver.prototype, 'disconnect');
+	const row = document.createElement('div');
+	row.style.background = 'red';
+	list.append(row);
 	page.restore();
-	expect(disconnect).toHaveBeenCalled();
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	await Promise.resolve();
 	vi.advanceTimersByTime(20);
+	expect(writes).not.toHaveBeenCalled();
+	expect(getComputedStyle(row).backgroundColor).toBe('rgb(255, 0, 0)');
 	expect(document.adoptedStyleSheets).toHaveLength(0);
 });
 
@@ -200,7 +205,7 @@ it.each([false, true])(
 	}
 );
 
-it('batches mixed mutations and additions arriving while a frame is pending', async () => {
+it('leaves mixed class changes and plain insertions to Chrome across frames', async () => {
 	const { button, list } = fixture();
 	const reads = vi.spyOn(window, 'getComputedStyle');
 	button.className = 'updated';
@@ -212,8 +217,8 @@ it('batches mixed mutations and additions arriving while a frame is pending', as
 	await Promise.resolve();
 	expect(reads).not.toHaveBeenCalledWith(added);
 	vi.advanceTimersByTime(20);
-	expect(reads).toHaveBeenCalledWith(button);
-	expect(reads).toHaveBeenCalledWith(added);
+	expect(reads).not.toHaveBeenCalledWith(button);
+	expect(reads).not.toHaveBeenCalledWith(added);
 });
 
 it('updates existing rows as soon as a style node is inserted or edited', async () => {

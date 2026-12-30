@@ -7,7 +7,7 @@ const page = createPage(document);
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
-it('batches interaction feedback per frame and releases listeners and queued work', async () => {
+it('does not schedule interaction work without unresolved rules', async () => {
 	const button = document.createElement('button');
 	document.body.append(button);
 	page.apply(defaults);
@@ -24,7 +24,7 @@ it('batches interaction feedback per frame and releases listeners and queued wor
 		schedule.mockClear();
 		button.dispatchEvent(new Event(type));
 		button.dispatchEvent(new Event(type));
-		expect(schedule, type).toHaveBeenCalledOnce();
+		expect(schedule, type).not.toHaveBeenCalled();
 		await nextFrame();
 	}
 	button.dispatchEvent(new Event('pointerdown'));

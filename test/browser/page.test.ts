@@ -31,12 +31,13 @@ it('isolates screen rules, deduplicates siblings and preserves foreign sheets', 
 			);
 		const ruleCount = first?.cssRules.length;
 		page.apply(defaults);
-		expect(first?.cssRules.length).toBe(ruleCount);
-		expect(document.adoptedStyleSheets.filter((sheet) => sheet === first)).toHaveLength(1);
+		expect(document.adoptedStyleSheets.at(-1)?.cssRules.length).toBe(ruleCount);
+		expect(document.adoptedStyleSheets).toHaveLength(3);
+		expect(getComputedStyle(card).backgroundColor).toBe('rgb(29, 29, 29)');
 		page.restore();
 		expect(document.adoptedStyleSheets).toContain(other);
 		expect(document.adoptedStyleSheets).not.toContain(first);
-		expect(first?.cssRules.length).toBe(0);
+		expect(document.adoptedStyleSheets).toEqual([other]);
 		card.className = 'changed';
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		expect(card.getAttributeNames().sort()).toEqual(['class', 'style']);
@@ -133,6 +134,8 @@ it('batches sibling additions before binding any output rules', async () => {
 	page.apply(defaults);
 	const first = document.createElement('div');
 	const second = document.createElement('div');
+	first.style.backgroundColor = 'var(--color,white)';
+	second.style.backgroundColor = 'var(--color,red)';
 	const read = vi.spyOn(window, 'getComputedStyle');
 	const write = vi.spyOn(first, 'setAttribute');
 	document.body.append(first, second);

@@ -1,8 +1,14 @@
 import type { Tuning } from '../../domain/palette';
 import { colorReader, inferAccent } from './colors';
-import { type Corrections, createCorrections } from './corrections';
+import { createCorrections } from './corrections';
+import { motionPlan } from './motion';
+import { layers } from './overlap';
+import { createPatternReader } from './pattern';
 import { watchCoverage } from './rule-coverage';
 import { compileRules } from './rule-palette';
+import { auxiliarySheet } from './stylesheets';
+
+type Scope = Document | ShadowRoot;
 
 function changesControls(record: MutationRecord) {
 	const controls = 'a[href],button,[role="button"]';
@@ -13,99 +19,209 @@ function changesControls(record: MutationRecord) {
 	return false;
 }
 
-function changedInputs(records: MutationRecord[], corrections: Corrections) {
-	for (const record of records) {
-		if (record.target instanceof HTMLStyleElement) return true;
-		if (
-			record.target instanceof Element &&
-			!corrections.inspect(record.target, record.attributeName === 'style')
-		)
-			return true;
-		for (const node of record.removedNodes) {
-			if (!(node instanceof Element)) continue;
-			if (node.matches('style,link')) return true;
-			if (!node.isConnected) corrections.forget(node);
-		}
-		for (const node of record.addedNodes) {
-			if (
-				node instanceof Element &&
-				node.isConnected &&
-				(node.matches('style,link') || !corrections.tree(node))
-			)
-				return true;
-		}
-	}
-	return false;
-}
-
 export function renderRules(
 	doc: Document,
 	output: CSSStyleSheet,
 	tuning: Tuning,
 	refresh: () => void,
-	attribute: string
+	attribute: string,
+	patterns = createPatternReader(doc),
+	restore: () => void = stop
 ) {
-	const plan = compileRules(doc, output, tuning, attribute);
-	if (!plan) return;
-	const { animated } = plan;
-	if (
-		animated.size &&
-		doc
-			.getAnimations()
-			.some(
-				(animation) =>
-					animation instanceof CSSAnimation && animated.has(animation.animationName)
-			)
-	)
-		return;
-	const corrections = createCorrections(doc, attribute, plan.brightest, tuning);
-	if (!corrections.tree(doc.documentElement)) return;
-	output.replaceSync(plan.css);
-	doc.adoptedStyleSheets.push(output);
-	let coverage: ReturnType<typeof watchCoverage>;
-	try {
-		if (plan.verify) {
-			coverage = watchCoverage(doc, plan, corrections, refresh);
-			if (!coverage) {
-				corrections.stop();
-				doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter((sheet) => sheet !== output);
-				return;
+	const active = new Map<Scope, { stop: () => void; poll: () => void; images: () => void }>();
+	function stop() {
+		for (const subscription of active.values()) subscription.stop();
+		active.clear();
+	}
+	function attach(scope: Scope, sheet: CSSStyleSheet) {
+		const plan = compileRules(doc, sheet, tuning, attribute, scope);
+		const corrections = createCorrections(scope, attribute, plan, tuning, patterns);
+		const controller = new AbortController();
+		const options = { capture: true, signal: controller.signal };
+		let coverage: ReturnType<typeof watchCoverage> | undefined;
+		let sizes: ResizeObserver | undefined;
+		const pairs = new Map<Element, Element>();
+		const images = new Set<HTMLElement>();
+		const animations = new Set<HTMLElement>();
+		let remaining = 32;
+		function overlap(group: Element) {
+			const pair = layers(group, remaining > 0);
+			for (const [node, owner] of pairs) {
+				if (owner !== group || node === pair?.label || node === pair?.backing) continue;
+				pairs.delete(node);
+				sizes?.unobserve(node);
+				if (node instanceof HTMLElement && node.isConnected) corrections.inspect(node);
+			}
+			if (!pair) return;
+			remaining--;
+			sizes ??= new ResizeObserver((entries) => {
+				remaining = 32;
+				const changed = new Set(entries.map((entry) => pairs.get(entry.target)));
+				for (const owner of changed) if (owner) overlap(owner);
+				corrections.publish();
+			});
+			for (const node of [pair.backing, pair.label]) {
+				if (!pairs.has(node)) sizes.observe(node);
+				pairs.set(node, group);
+				if (node instanceof HTMLElement) {
+					if (pair.covered) corrections.sample([node], corrections.inspect);
+					else corrections.protect(node);
+				}
 			}
 		}
-		corrections.publish();
+		function inspect(node: HTMLElement) {
+			if (node.shadowRoot && !active.has(node.shadowRoot))
+				attach(node.shadowRoot, auxiliarySheet());
+			if (
+				(node === doc.body && plan.pageImage) ||
+				(node.style.backgroundImage && node.style.backgroundImage !== 'none')
+			)
+				images.add(node);
+			else images.delete(node);
+			if (!pairs.has(node)) corrections.inspect(node);
+			if (node.childElementCount === 2 || node.style.isolation) overlap(node);
+		}
+		function tree(root: Element | ShadowRoot, visit = inspect) {
+			if (root instanceof HTMLElement) visit(root);
+			for (const node of root.querySelectorAll('*'))
+				if (node instanceof HTMLElement) visit(node);
+		}
+		function updateMotion() {
+			const motion = motionPlan(doc, output, tuning, doc.getAnimations());
+			for (const node of animations) corrections.inspect(node);
+			animations.clear();
+			for (const [node, boxes] of motion.targets) {
+				if (!(node instanceof HTMLElement) || node.getRootNode() !== scope) continue;
+				animations.add(node);
+				let rule = '';
+				for (const [pseudo, paint] of boxes) {
+					if (paint !== 'surface') continue;
+					const ink = `color:var(--${attribute}-color,black)!important`;
+					rule += pseudo ? `&${pseudo}{${ink}}` : `${ink};`;
+				}
+				corrections.motion(node, rule);
+			}
+			return motion.css;
+		}
+		function updateImages() {
+			corrections.sample([...images], (node) => corrections.image(node));
+			corrections.publish();
+		}
+		const displayedAccent = () => inferAccent(doc, colorReader())?.join();
+		function mutations(records: MutationRecord[]) {
+			const inputs = records.filter((record) => record.attributeName !== attribute);
+			if (!inputs.length) return;
+			const changed = new Set<HTMLElement>();
+			const groups = new Set<Element>();
+			remaining = 32;
+			for (const record of inputs) {
+				if (record.target instanceof HTMLStyleElement) return refresh();
+				if (record.target instanceof HTMLElement) {
+					if (
+						record.attributeName === 'style' ||
+						record.attributeName === 'role' ||
+						record.attributeName === 'popover'
+					)
+						changed.add(record.target);
+					const group = pairs.get(record.target);
+					if (group) groups.add(group);
+					if (record.type === 'childList') groups.add(record.target);
+				}
+				for (const node of [...record.addedNodes, ...record.removedNodes]) {
+					if (!(node instanceof Element)) continue;
+					if (node.matches('style,link')) return refresh();
+					if (node.getRootNode() === scope) tree(node, (child) => changed.add(child));
+					else {
+						corrections.forget(node);
+						for (const image of images) if (node.contains(image)) images.delete(image);
+						for (const [root, subscription] of active)
+							if (root instanceof ShadowRoot && !root.host.isConnected) {
+								subscription.stop();
+								active.delete(root);
+							}
+					}
+				}
+			}
+			if (inputs.some(changesControls) && displayedAccent() !== accent) return refresh();
+			if (
+				changed.has(doc.body) &&
+				(getComputedStyle(doc.body).backgroundImage !== 'none') !== plan.pageImage
+			)
+				return refresh();
+			corrections.sample([...changed], inspect);
+			for (const group of groups) overlap(group);
+			if (animations.size || plan.animated.size) corrections.stageMotion(updateMotion());
+			if (coverage) coverage.schedule();
+			else corrections.publish();
+		}
+		const observer = new MutationObserver((records) => {
+			try {
+				mutations(records);
+			} catch (error) {
+				restore();
+				throw error;
+			}
+		});
+		active.set(scope, {
+			images: updateImages,
+			poll: () => coverage?.poll(),
+			stop() {
+				observer.disconnect();
+				controller.abort();
+				coverage?.stop();
+				sizes?.disconnect();
+				corrections.stop();
+				scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter(
+					(item) => item !== sheet
+				);
+			},
+		});
+		sheet.replaceSync(plan.css);
+		scope.adoptedStyleSheets.push(sheet);
+		tree(scope instanceof Document ? scope.documentElement : scope);
+		const keyframes = updateMotion();
+		if (plan.verify) coverage = watchCoverage(scope, corrections, restore);
+		corrections.publish(keyframes);
+		const accent = displayedAccent();
+		for (const type of ['animationstart', 'animationend', 'animationcancel'])
+			scope.addEventListener(
+				type,
+				(event) => {
+					if (event instanceof AnimationEvent && plan.animated.has(event.animationName))
+						corrections.publish(updateMotion());
+				},
+				options
+			);
+		scope.addEventListener(
+			'load',
+			(event) => {
+				if (event.target instanceof HTMLImageElement && images.has(doc.body))
+					updateImages();
+			},
+			options
+		);
+		observer.observe(scope, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			...(coverage ? {} : { attributeFilter: ['style', 'role', 'popover'] }),
+		});
+	}
+	try {
+		attach(doc, output);
 	} catch (error) {
-		coverage?.stop();
-		corrections.stop();
+		stop();
 		throw error;
 	}
-	function started(event: AnimationEvent) {
-		if (animated.has(event.animationName)) refresh();
-	}
-	if (animated.size) doc.addEventListener('animationstart', started, true);
-	// Compare displayed accents only to detect a change. Recompile from author colors.
-	const displayedAccent = () => inferAccent(doc, colorReader())?.join();
-	const initialAccent = displayedAccent();
-	const observer = new MutationObserver((records) => {
-		const inputs = records.filter((record) => record.attributeName !== attribute);
-		if (!inputs.length) return;
-		if (changedInputs(inputs, corrections)) return refresh();
-		if (inputs.some(changesControls) && displayedAccent() !== initialAccent) return refresh();
-		corrections.publish();
-		coverage?.schedule();
-	});
-	observer.observe(doc, {
-		childList: true,
-		subtree: true,
-		attributes: true,
-		...(coverage ? {} : { attributeFilter: ['style', 'role', 'popover'] }),
+	patterns.onReady(() => {
+		for (const subscription of active.values()) subscription.images();
 	});
 	return {
-		poll: coverage?.poll,
-		stop() {
-			doc.removeEventListener('animationstart', started, true);
-			observer.disconnect();
-			coverage?.stop();
-			corrections.stop();
+		stop,
+		scopes: () => active.keys(),
+		poll() {
+			for (const subscription of active.values()) subscription.poll();
+			return false;
 		},
 	};
 }

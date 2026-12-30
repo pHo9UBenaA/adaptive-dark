@@ -174,6 +174,7 @@ it('publishes inline corrections once without taking ownership of ordinary rows'
 	badge.style.backgroundColor = 'white';
 	main.append(panel);
 	await Promise.resolve();
+	vi.advanceTimersToNextFrame();
 	expect(writes).toHaveBeenCalledOnce();
 	expect(attributes).not.toHaveBeenCalled();
 	expect(document.adoptedStyleSheets).toHaveLength(2);
@@ -182,6 +183,7 @@ it('publishes inline corrections once without taking ownership of ordinary rows'
 	panel.removeAttribute('style');
 	badge.remove();
 	await Promise.resolve();
+	vi.advanceTimersToNextFrame();
 	expect(panel.getAttributeNames()).toEqual([]);
 	expect(badge.getAttributeNames()).toEqual(['style']);
 	expect(document.adoptedStyleSheets).toHaveLength(1);
@@ -334,7 +336,7 @@ it('retires provisional bindings when an unrelated image needs author colors', (
 	expect(panel.getAttributeNames()).toEqual(['style']);
 });
 
-it('withdraws only its own preliminary sheet before resolving a group over an image', () => {
+it('keeps the base and one correction sheet beside foreign sheets for an image group', () => {
 	const other = new CSSStyleSheet();
 	document.adoptedStyleSheets.push(other);
 	try {
@@ -343,7 +345,7 @@ it('withdraws only its own preliminary sheet before resolving a group over an im
 		);
 		expect(getComputedStyle(main).color).toBe('rgb(0, 0, 128)');
 		expect(getComputedStyle(first).backgroundColor).toBe(dark);
-		expect(document.adoptedStyleSheets).toHaveLength(2);
+		expect(document.adoptedStyleSheets).toHaveLength(3);
 		page.restore();
 		expect(document.adoptedStyleSheets).toEqual([other]);
 	} finally {
@@ -516,7 +518,8 @@ it('resumes expensive checks and revisits earlier rows changed during the scan',
 	vi.advanceTimersByTime(16);
 	expect(visited(last)).toBe(true);
 	expect(visited(first)).toBe(false);
-	vi.advanceTimersByTime(16);
+	// The second scan also spans two frames. Commit its changes together.
+	vi.advanceTimersByTime(32);
 	expect(getComputedStyle(first).backgroundColor).toBe(red);
 });
 
@@ -537,14 +540,48 @@ it('limits opaque readback to one slice and restores markers before yielding', a
 	vi.spyOn(performance, 'now').mockImplementation(() => (clock += 2));
 	first.dispatchEvent(new Event('change'));
 	vi.advanceTimersByTime(16);
-	expect(reads).not.toHaveBeenCalledWith(last);
+	expect(reads.mock.calls.some(([node]) => node === last)).toBe(false);
 	for (const row of rows) check(row);
 	reads.mockClear();
 	await Promise.resolve();
 	vi.advanceTimersByTime(16);
-	expect(reads).toHaveBeenCalledWith(last);
+	expect(reads.mock.calls.some(([node]) => node === last)).toBe(true);
 	check(last);
 	expect(writes).not.toHaveBeenCalled();
+});
+
+it('publishes mixed inline and distant residual colors once across slices', async () => {
+	const { main, first } = withOpaque(
+		'main.hot aside{background:white}main.hot aside:last-child{background:red}'
+	);
+	const rows = Array.from({ length: 160 }, () => document.createElement('aside'));
+	main.append(...rows);
+	first.style.backgroundColor = 'blue';
+	main.className = 'hot';
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	let clock = 0;
+	vi.spyOn(performance, 'now').mockImplementation(() => (clock += 2));
+	await Promise.resolve();
+	vi.advanceTimersByTime(48);
+	expect(writes).toHaveBeenCalledOnce();
+	expect(getComputedStyle(first).backgroundColor).not.toBe('rgb(0, 0, 255)');
+	const start = rows[0],
+		end = rows.at(-1);
+	if (!start || !end) throw new Error('Missing rows');
+	expect(getComputedStyle(start).backgroundColor).toBe(dark);
+	expect(getComputedStyle(end).backgroundColor).toBe(red);
+});
+
+it('removes both sheets and markers after a deferred publication failure', async () => {
+	const { first } = withOpaque('main article.hot{background:white}');
+	first.className = 'hot';
+	await Promise.resolve();
+	vi.spyOn(CSSStyleSheet.prototype, 'replaceSync').mockImplementationOnce(() => {
+		throw new Error('deferred failure');
+	});
+	expect(() => vi.advanceTimersByTime(20)).toThrow('deferred failure');
+	expect(document.adoptedStyleSheets).toHaveLength(0);
+	expect(first.getAttributeNames()).toEqual(['class']);
 });
 
 it('does not check mixed sheets while hidden', () => {
@@ -982,7 +1019,8 @@ it('keeps transform-only consumers on selectors while an ink animation is dorman
 	expect(getComputedStyle(middle).backgroundColor).toBe(red);
 	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
 	first.dispatchEvent(new AnimationEvent('animationstart', { animationName: 'ink' }));
-	expect(writes).toHaveBeenCalledOnce();
+	expect(writes).not.toHaveBeenCalled();
+	expect(getComputedStyle(middle).backgroundColor).toBe(red);
 });
 
 it('reconsiders a dormant surface animation when it starts', async () => {
