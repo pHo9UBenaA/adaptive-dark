@@ -33,6 +33,16 @@ export function renderRules(
 		for (const subscription of active.values()) subscription.stop();
 		active.clear();
 	}
+	function guarded<Args extends unknown[]>(run: (...args: Args) => void) {
+		return (...args: Args) => {
+			try {
+				run(...args);
+			} catch (error) {
+				restore();
+				throw error;
+			}
+		};
+	}
 	function attach(scope: Scope, sheet: CSSStyleSheet) {
 		const plan = compileRules(doc, sheet, tuning, attribute, scope);
 		const corrections = createCorrections(scope, attribute, plan, tuning, patterns);
@@ -40,27 +50,35 @@ export function renderRules(
 		const options = { capture: true, signal: controller.signal };
 		let coverage: ReturnType<typeof watchCoverage> | undefined;
 		let sizes: ResizeObserver | undefined;
-		const pairs = new Map<Element, Element>();
+		const pairs = new WeakMap<Element, Element>();
+		const members = new Map<Element, Element[]>();
 		const images = new Set<HTMLElement>();
 		const animations = new Set<HTMLElement>();
 		let remaining = 32;
 		function overlap(group: Element) {
-			const pair = layers(group, remaining > 0);
-			for (const [node, owner] of pairs) {
-				if (owner !== group || node === pair?.label || node === pair?.backing) continue;
+			const pair = group.isConnected ? layers(group, remaining > 0) : undefined;
+			const next = pair ? [pair.backing, pair.label] : [];
+			for (const node of members.get(group) ?? []) {
+				if (next.includes(node)) continue;
 				pairs.delete(node);
 				sizes?.unobserve(node);
 				if (node instanceof HTMLElement && node.isConnected) corrections.inspect(node);
 			}
-			if (!pair) return;
+			if (!pair) {
+				members.delete(group);
+				return;
+			}
+			members.set(group, next);
 			remaining--;
-			sizes ??= new ResizeObserver((entries) => {
-				remaining = 32;
-				const changed = new Set(entries.map((entry) => pairs.get(entry.target)));
-				for (const owner of changed) if (owner) overlap(owner);
-				corrections.publish();
-			});
-			for (const node of [pair.backing, pair.label]) {
+			sizes ??= new ResizeObserver(
+				guarded((entries: ResizeObserverEntry[]) => {
+					remaining = 32;
+					const changed = new Set(entries.map((entry) => pairs.get(entry.target)));
+					for (const owner of changed) if (owner) overlap(owner);
+					corrections.publish();
+				})
+			);
+			for (const node of next) {
 				if (!pairs.has(node)) sizes.observe(node);
 				pairs.set(node, group);
 				if (node instanceof HTMLElement) {
@@ -133,6 +151,8 @@ export function renderRules(
 					if (node.getRootNode() === scope) tree(node, (child) => changed.add(child));
 					else {
 						corrections.forget(node);
+						for (const group of members.keys())
+							if (node.contains(group)) groups.add(group);
 						for (const image of images) if (node.contains(image)) images.delete(image);
 						for (const [root, subscription] of active)
 							if (root instanceof ShadowRoot && !root.host.isConnected) {
@@ -154,14 +174,7 @@ export function renderRules(
 			if (coverage) coverage.schedule();
 			else corrections.publish();
 		}
-		const observer = new MutationObserver((records) => {
-			try {
-				mutations(records);
-			} catch (error) {
-				restore();
-				throw error;
-			}
-		});
+		const observer = new MutationObserver(guarded(mutations));
 		active.set(scope, {
 			images: updateImages,
 			poll: () => coverage?.poll(),
@@ -186,18 +199,18 @@ export function renderRules(
 		for (const type of ['animationstart', 'animationend', 'animationcancel'])
 			scope.addEventListener(
 				type,
-				(event) => {
+				guarded((event: Event) => {
 					if (event instanceof AnimationEvent && plan.animated.has(event.animationName))
 						corrections.publish(updateMotion());
-				},
+				}),
 				options
 			);
 		scope.addEventListener(
 			'load',
-			(event) => {
+			guarded((event: Event) => {
 				if (event.target instanceof HTMLImageElement && images.has(doc.body))
 					updateImages();
-			},
+			}),
 			options
 		);
 		observer.observe(scope, {
@@ -213,9 +226,11 @@ export function renderRules(
 		stop();
 		throw error;
 	}
-	patterns.onReady(() => {
-		for (const subscription of active.values()) subscription.images();
-	});
+	patterns.onReady(
+		guarded(() => {
+			for (const subscription of active.values()) subscription.images();
+		})
+	);
 	return {
 		stop,
 		scopes: () => active.keys(),

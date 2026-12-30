@@ -58,6 +58,34 @@ it('only requests eligible same-origin page patterns and reuses decoded decision
 	);
 });
 
+it('updates CSS page imagery after decoding without resampling unrelated nodes', async () => {
+	const pending = Promise.withResolvers<Response>();
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(() => pending.promise)
+	);
+	const style = document.createElement('style');
+	style.textContent = 'body{background:url(/paper.png)}article{background:white}';
+	const card = document.createElement('article');
+	const removed = document.createElement('div');
+	removed.style.backgroundImage = 'url(data:,)';
+	document.body.append(style, card, removed);
+	try {
+		page.apply(defaults);
+		removed.remove();
+		await new Promise(requestAnimationFrame);
+		await new Promise(requestAnimationFrame);
+		const reads = vi.spyOn(window, 'getComputedStyle');
+		card.dispatchEvent(new Event('load'));
+		expect(reads).not.toHaveBeenCalled();
+		pending.resolve(await texture());
+		await vi.waitFor(() => expect(blend()).toBe('multiply'));
+		expect(reads.mock.calls.some(([node]) => node === card || node === removed)).toBe(false);
+	} finally {
+		document.body.replaceChildren();
+	}
+});
+
 it('cancels pending analysis on restore and ignores a stale response', async () => {
 	const pending = Promise.withResolvers<Response>();
 	const request = vi.fn<typeof fetch>(() => pending.promise);
