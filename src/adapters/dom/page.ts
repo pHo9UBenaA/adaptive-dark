@@ -1,6 +1,6 @@
-import { luminance, type RGB, type Tuning } from '../../domain/palette';
+import { luminance, type RGB } from '../../domain/palette';
 import { blend } from '../../domain/theme';
-import type { Page } from '../../ports/page';
+import type { Page, Rendering } from '../../ports/page';
 import { colorReader } from './colors';
 import { black } from './paint';
 import { createPatternReader } from './pattern';
@@ -62,7 +62,7 @@ export function createPage(doc: Document): Page {
 		resetOutput();
 	}
 
-	function apply(tuning: Tuning) {
+	function apply(tuning: Rendering) {
 		resetOutput();
 		function refresh() {
 			if (refreshTheme) refreshTheme();

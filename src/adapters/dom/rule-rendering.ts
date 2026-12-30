@@ -1,11 +1,11 @@
-import type { Tuning } from '../../domain/palette';
+import type { Rendering } from '../../ports/page';
 import { colorReader, inferAccent } from './colors';
 import { createCorrections } from './corrections';
 import { motionPlan } from './motion';
 import { layers } from './overlap';
 import { createPatternReader } from './pattern';
 import { watchCoverage } from './rule-coverage';
-import { compileRules } from './rule-palette';
+import { compileRules, type RulePlan } from './rule-palette';
 import { auxiliarySheet } from './stylesheets';
 
 type Scope = Document | ShadowRoot;
@@ -22,13 +22,13 @@ function changesControls(record: MutationRecord) {
 export function renderRules(
 	doc: Document,
 	output: CSSStyleSheet,
-	tuning: Tuning,
+	tuning: Rendering,
 	refresh: () => void,
 	attribute: string,
 	patterns = createPatternReader(doc),
 	restore: () => void = stop
 ) {
-	const active = new Map<Scope, { stop: () => void; poll: () => void; images: () => void }>();
+	const active = new Map<Scope, { stop: () => void; poll?: () => void; images?: () => void }>();
 	function stop() {
 		for (const subscription of active.values()) subscription.stop();
 		active.clear();
@@ -43,8 +43,55 @@ export function renderRules(
 			}
 		};
 	}
+	function discover(node: Element) {
+		if (node.shadowRoot && !active.has(node.shadowRoot))
+			attach(node.shadowRoot, auxiliarySheet());
+	}
+	function pruneScopes() {
+		for (const [root, subscription] of active)
+			if (root instanceof ShadowRoot && !root.host.isConnected) {
+				subscription.stop();
+				active.delete(root);
+			}
+	}
 	function attach(scope: Scope, sheet: CSSStyleSheet) {
 		const plan = compileRules(doc, sheet, tuning, attribute, scope);
+		function detach() {
+			scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((item) => item !== sheet);
+		}
+		sheet.replaceSync(plan.css);
+		scope.adoptedStyleSheets.push(sheet);
+		active.set(scope, { stop: detach });
+		if (tuning.additionalCorrections !== false) return correct(scope, plan, detach);
+
+		// Selector changes are native. Only new scopes and stylesheet edits need JS.
+		function scan(root: Scope | Element) {
+			if (root instanceof Element) discover(root);
+			for (const node of root.querySelectorAll('*')) discover(node);
+		}
+		scan(scope);
+		const observer = new MutationObserver(
+			guarded((records: MutationRecord[]) => {
+				for (const record of records) {
+					if (record.target instanceof HTMLStyleElement) return refresh();
+					for (const node of [...record.addedNodes, ...record.removedNodes]) {
+						if (!(node instanceof Element)) continue;
+						if (node.matches('style,link')) return refresh();
+						if (node.isConnected) scan(node);
+						else pruneScopes();
+					}
+				}
+			})
+		);
+		observer.observe(scope, { childList: true, subtree: true });
+		active.set(scope, {
+			stop() {
+				observer.disconnect();
+				detach();
+			},
+		});
+	}
+	function correct(scope: Scope, plan: RulePlan, detach: () => void) {
 		const animations = new Set<HTMLElement>();
 		const corrections = createCorrections(scope, attribute, plan, tuning, patterns, animations);
 		const controller = new AbortController();
@@ -88,8 +135,7 @@ export function renderRules(
 			}
 		}
 		function inspect(node: HTMLElement) {
-			if (node.shadowRoot && !active.has(node.shadowRoot))
-				attach(node.shadowRoot, auxiliarySheet());
+			discover(node);
 			if (
 				(node === doc.body && plan.pageImage) ||
 				(node.hasAttribute('style') &&
@@ -156,11 +202,7 @@ export function renderRules(
 						for (const group of members.keys())
 							if (node.contains(group)) groups.add(group);
 						for (const image of images) if (node.contains(image)) images.delete(image);
-						for (const [root, subscription] of active)
-							if (root instanceof ShadowRoot && !root.host.isConnected) {
-								subscription.stop();
-								active.delete(root);
-							}
+						pruneScopes();
 					}
 				}
 			}
@@ -188,13 +230,9 @@ export function renderRules(
 				coverage?.stop();
 				sizes?.disconnect();
 				corrections.stop();
-				scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter(
-					(item) => item !== sheet
-				);
+				detach();
 			},
 		});
-		sheet.replaceSync(plan.css);
-		scope.adoptedStyleSheets.push(sheet);
 		tree(scope instanceof Document ? scope.documentElement : scope);
 		const keyframes = updateMotion();
 		if (plan.verify) coverage = watchCoverage(scope, corrections, restore);
@@ -232,14 +270,14 @@ export function renderRules(
 	}
 	patterns.onReady(
 		guarded(() => {
-			for (const subscription of active.values()) subscription.images();
+			for (const subscription of active.values()) subscription.images?.();
 		})
 	);
 	return {
 		stop,
 		scopes: () => active.keys(),
 		poll() {
-			for (const subscription of active.values()) subscription.poll();
+			for (const subscription of active.values()) subscription.poll?.();
 			return false;
 		},
 	};
