@@ -55,10 +55,12 @@ it('converts generated text against its own surface and restores the original st
 });
 
 it('resolves readable imported rules after a CSSOM-only edit', async () => {
-	const url = URL.createObjectURL(new Blob(['article{background:white}'], { type: 'text/css' }));
+	const url = URL.createObjectURL(
+		new Blob(['article{background:white}article.hot{background:red}'], { type: 'text/css' })
+	);
 	try {
 		const style = document.createElement('style');
-		style.textContent = `@layer base; @import url("${url}");`;
+		style.textContent = `@layer base; @import url("${url}") layer(base) supports(display:grid) screen;`;
 		const loaded = new Promise((resolve) =>
 			style.addEventListener('load', resolve, { once: true })
 		);
@@ -70,7 +72,17 @@ it('resolves readable imported rules after a CSSOM-only edit', async () => {
 		const rule = imported.styleSheet?.cssRules[0];
 		if (!(rule instanceof CSSStyleRule)) throw new Error('Expected imported rule');
 		page.apply(defaults);
+		const css = Array.from(document.adoptedStyleSheets, (sheet) =>
+			Array.from(sheet.cssRules, (entry) => entry.cssText).join('')
+		).join('');
+		expect(css).toMatch(/@layer base\s*\{\s*@supports [^{]+\{\s*@media screen/);
+		expect(css.match(/article\.hot/g)).toHaveLength(1);
+		expect(css).not.toContain(url);
 		expect(getComputedStyle(item).backgroundColor).toBe(dark);
+		item.className = 'hot';
+		expect(getComputedStyle(item).backgroundColor).toBe(red);
+		item.className = '';
+		expect(item.getAttributeNames()).toEqual(['class']);
 		rule.style.backgroundColor = 'red';
 		await vi.waitFor(() => expect(getComputedStyle(item).backgroundColor).toBe(red));
 	} finally {

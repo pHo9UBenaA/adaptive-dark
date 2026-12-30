@@ -149,6 +149,7 @@ it('keeps host and pseudo mappings independent when one name cannot be rewritten
 	const badge = getComputedStyle(article, '::before');
 	expect(badge.backgroundColor).toBe('rgba(255, 0, 0, 0.5)');
 	expect(badge.color).toBe('rgb(0, 0, 0)');
+	expect(getComputedStyle(article).color).toBe('rgb(232, 232, 232)');
 });
 
 it('does not substitute a definition when an unreadable sheet may shadow it', () => {
@@ -162,6 +163,16 @@ it('does not substitute a definition when an unreadable sheet may shadow it', ()
 	page.apply(defaults);
 	expect(fill()).toBe('rgb(255, 128, 128)');
 	expect(getComputedStyle(article).color).toBe('rgb(0, 0, 0)');
+});
+
+it('releases the author ink when an ambiguous background animation stops', () => {
+	const active = setup(pulse + pulse);
+	page.apply(defaults);
+	expect(getComputedStyle(article).color).toBe('rgb(0, 0, 0)');
+	active.cancel();
+	article.dispatchEvent(new AnimationEvent('animationcancel', { animationName: 'pulse' }));
+	expect(getComputedStyle(article).color).toBe('rgb(232, 232, 232)');
+	expect(article.getAttributeNames()).toEqual([]);
 });
 
 it('does not let a static background override script-driven surface changes', () => {

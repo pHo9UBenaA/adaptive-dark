@@ -97,8 +97,25 @@ export function compileRules(
 		}
 	}
 
+	const sheets = new Map(
+		Array.from(sources(scope, output), ({ sheet, entries }) => [sheet, entries])
+	);
 	function collect(entries: CSSRuleList, layered = false) {
 		for (const rule of entries) {
+			// Expand imports in author order without fetching or serializing the URL.
+			if (rule instanceof CSSImportRule) {
+				const layer = rule.layerName;
+				if (!rule.styleSheet || layer === '') {
+					verify = true;
+					continue;
+				}
+				if (layer) parts.push(`@layer ${layer}{`);
+				if (rule.supportsText) parts.push(`@supports (${rule.supportsText}){`);
+				collectSheet(rule.styleSheet, Boolean(layer));
+				if (rule.supportsText) parts.push('}');
+				if (layer) parts.push('}');
+				continue;
+			}
 			// The author already established the order. Anonymous layers cannot be reopened.
 			if (rule instanceof CSSLayerStatementRule) continue;
 			if (rule instanceof CSSLayerBlockRule) {
@@ -202,17 +219,19 @@ export function compileRules(
 		}
 	}
 
-	for (const { sheet, entries } of sources(scope, output)) {
-		if (sheet.disabled || sheet.ownerRule) continue;
+	function collectSheet(sheet: CSSStyleSheet, layered = false) {
+		if (sheet.disabled) return;
+		const entries = sheets.get(sheet);
 		if (!entries) {
 			verify = true;
-			continue;
+			return;
 		}
 		const media = sheet.media.mediaText;
 		if (media) parts.push(`@media ${media}{`);
-		collect(entries);
+		collect(entries, layered);
 		if (media) parts.push('}');
 	}
+	for (const sheet of sheets.keys()) if (!sheet.ownerRule) collectSheet(sheet);
 
 	function ink(color: RGB, role: 'text' | 'border' = 'text') {
 		const result = rgb(recolor(color, role, brightest, tuning));
