@@ -1,13 +1,13 @@
 import { colorReader } from './colors';
 import type { Corrections } from './corrections';
 import type { formState } from './form-state';
-import type { Guard } from './rollback';
+import type { ScopeEvents } from './observation/mutations';
 
 // Unknown inputs can affect distant elements. Keep both sheets active across slices.
 export function watchCoverage(
 	scope: Document | ShadowRoot,
 	corrections: Pick<Corrections, 'check' | 'sample' | 'publish'>,
-	guard: Guard,
+	{ guard, signal }: Pick<ScopeEvents, 'guard' | 'signal'>,
 	watchForms: ReturnType<typeof formState>
 ) {
 	const doc = scope instanceof Document ? scope : scope.ownerDocument;
@@ -21,7 +21,6 @@ export function watchCoverage(
 		for (const node of root.querySelectorAll('*')) if (node instanceof HTMLElement) yield node;
 	}
 	for (const node of candidates()) corrections.check(node, read);
-	const controller = new AbortController();
 	let frame = 0;
 	let pending = false;
 	let scan: ReturnType<typeof candidates> | undefined;
@@ -66,15 +65,12 @@ export function watchCoverage(
 		'focusout',
 		'change',
 	])
-		scope.addEventListener(type, schedule, { capture: true, signal: controller.signal });
+		scope.addEventListener(type, schedule, { capture: true, signal });
 	const stopForms = watchForms(scope, schedule);
-	doc.addEventListener('visibilitychange', schedule, { signal: controller.signal });
-	return {
-		schedule,
-		stop: () => {
-			stopForms();
-			controller.abort();
-			cancelAnimationFrame(frame);
-		},
-	};
+	signal.addEventListener('abort', () => {
+		stopForms();
+		cancelAnimationFrame(frame);
+	});
+	doc.addEventListener('visibilitychange', schedule, { signal });
+	return schedule;
 }

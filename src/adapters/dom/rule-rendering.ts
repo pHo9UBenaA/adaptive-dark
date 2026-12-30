@@ -32,7 +32,7 @@ export function renderRules({
 	guard,
 }: Activation) {
 	const active = new Map<Scope, Subscription>();
-	const watchForms = formState(doc);
+	const watchForms = formState(doc, guard);
 	let serial = 0;
 	function stop() {
 		for (const subscription of active.values()) subscription.stop();

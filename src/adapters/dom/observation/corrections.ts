@@ -67,8 +67,9 @@ export function watchCorrections(
 		animations,
 		corrections
 	);
-	const coverage = plan.verify ? watchCoverage(scope, corrections, guard, watchForms) : undefined;
-	if (coverage) signal.addEventListener('abort', coverage.stop);
+	const schedule = plan.verify
+		? watchCoverage(scope, corrections, events, watchForms)
+		: undefined;
 	corrections.publish();
 	const displayedAccent = () => inferAccent(doc, colorReader())?.join();
 	const trackControls = !policy.shared && scope === doc;
@@ -98,7 +99,7 @@ export function watchCorrections(
 			}
 			layers.update(changes, () => corrections.sample([...nodes], inspect));
 			updateMotion();
-			if (coverage) coverage.schedule();
+			if (schedule) schedule();
 			else corrections.publish();
 		},
 		plan.verify

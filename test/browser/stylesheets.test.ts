@@ -197,13 +197,40 @@ it('replaces inactive theme subscriptions without retaining their callback or CS
 	document.body.classList.add('old');
 	await Promise.resolve();
 	page.watchTheme(current, 'fixed');
+	vi.advanceTimersToNextFrame();
+	expect(first).not.toHaveBeenCalled();
 	const reads = vi.spyOn(sheet, 'cssRules', 'get');
 	document.body.classList.remove('old');
+	await Promise.resolve();
+	document.body.classList.add('second');
+	await Promise.resolve();
+	document.body.classList.remove('second');
 	await Promise.resolve();
 	vi.advanceTimersByTime(500);
 	expect(first).not.toHaveBeenCalled();
 	expect(current).toHaveBeenCalledOnce();
 	expect(reads).not.toHaveBeenCalled();
+	page.restore();
+	document.body.removeAttribute('class');
+	await Promise.resolve();
+	vi.advanceTimersToNextFrame();
+	expect(first).not.toHaveBeenCalled();
+});
+
+it('keeps the active shadow stylesheet watcher while installing theme detection', () => {
+	vi.useFakeTimers();
+	const host = document.createElement('div');
+	const root = host.attachShadow({ mode: 'open' });
+	const sheet = new CSSStyleSheet();
+	sheet.replaceSync('span{background:white}');
+	root.adoptedStyleSheets.push(sheet);
+	document.body.append(host);
+	page.apply(defaults);
+	const refresh = vi.fn();
+	page.watchTheme(refresh);
+	sheet.replaceSync('span{background:red}');
+	vi.advanceTimersByTime(500);
+	expect(refresh).toHaveBeenCalledOnce();
 });
 
 it.each(['scan', 'resize'])('restores output when a deferred %s fails', (source) => {

@@ -90,8 +90,10 @@ it('tracks silent form state without polling CSS and resumes hidden corrections'
 	expect(reads).not.toHaveBeenCalled();
 	page.restore();
 	scan.mockClear();
+	document.dispatchEvent(new Event('visibilitychange'));
 	vi.advanceTimersByTime(500);
 	expect(scan).not.toHaveBeenCalled();
+	expect(vi.getTimerCount()).toBe(0);
 });
 
 it('shares one form clock across corrected roots and drops removed roots', async () => {
@@ -120,6 +122,48 @@ it('shares one form clock across corrected roots and drops removed roots', async
 	vi.advanceTimersByTime(500);
 	expect(query).not.toHaveBeenCalled();
 	expect(remaining).toHaveBeenCalledWith(':checked');
+});
+
+it('does not reuse a marker after a sliced check loses an element', async () => {
+	vi.useFakeTimers();
+	const { row } = fixture('span{background:white}');
+	const items = Array.from({ length: 150 }, () => document.createElement('span'));
+	row.append(...items);
+	page.apply({ ...fixed, additionalCorrections: true });
+	let now = 0;
+	vi.spyOn(performance, 'now').mockImplementation(() => (now += 3));
+	const reads = vi.spyOn(window, 'getComputedStyle');
+	row.dispatchEvent(new Event('pointerover'));
+	vi.advanceTimersToNextFrame();
+	const candidates = [
+		document.documentElement,
+		document.body,
+		...document.body.querySelectorAll('*'),
+	];
+	expect(reads.mock.calls.at(-1)?.[0]).toBe(candidates[127]);
+	expect(reads.mock.calls.some(([node]) => node === candidates[128])).toBe(false);
+	const last = items.at(-1);
+	if (!last) throw new Error('Missing last item');
+	last.remove();
+	await Promise.resolve();
+	vi.advanceTimersByTime(100);
+	expect(reads.mock.calls.some(([node]) => node === last)).toBe(false);
+	expect(last.getAttributeNames()).toEqual([]);
+});
+
+it('restores all roots if a silent state check fails after activation', () => {
+	vi.useFakeTimers();
+	const { row, badge } = fixture('');
+	const root = row.attachShadow({ mode: 'open' });
+	page.apply({ ...fixed, additionalCorrections: true });
+	vi.spyOn(root, 'querySelectorAll').mockImplementationOnce(() => {
+		throw new Error('state check failed');
+	});
+	expect(() => vi.advanceTimersByTime(500)).toThrow('state check failed');
+	expect(root.adoptedStyleSheets).toHaveLength(0);
+	expect(document.adoptedStyleSheets).toHaveLength(0);
+	expect(fill(badge)).toBe('rgb(255, 255, 255)');
+	expect(vi.getTimerCount()).toBe(0);
 });
 
 it('keeps nested layout containers transparent and readable in fixed mode', () => {

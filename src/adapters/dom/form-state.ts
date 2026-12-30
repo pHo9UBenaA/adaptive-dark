@@ -1,13 +1,15 @@
+import type { Guard } from './rollback';
+
 // Setting checked or selected in script need not emit a mutation or change event.
-export function formState(doc: Document) {
+export function formState(doc: Document, guard: Guard) {
 	const checks = new Set<() => void>();
+	const poll = guard(() => {
+		for (const check of checks) check();
+	});
 	let timer = 0;
 	function visibility() {
 		clearInterval(timer);
-		if (!doc.hidden)
-			timer = window.setInterval(() => {
-				for (const check of checks) check();
-			}, 400);
+		if (!doc.hidden) timer = window.setInterval(poll, 400);
 	}
 	return (scope: Document | ShadowRoot, schedule: () => void) => {
 		let checked = scope.querySelectorAll(':checked');
