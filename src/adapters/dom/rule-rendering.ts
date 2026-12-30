@@ -50,8 +50,11 @@ export function renderRules(
 				active.delete(root);
 			}
 	}
+	let serial = 0;
 	function attach(scope: Scope, sheet: CSSStyleSheet) {
-		const plan = compileRules(doc, sheet, tuning, attribute, scope, policy);
+		// A moved node can be bound in its new root before the old observer releases it.
+		const marker = scope === doc ? attribute : `${attribute}-${++serial}`;
+		const plan = compileRules(doc, sheet, tuning, marker, scope, policy);
 		function detach() {
 			scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((item) => item !== sheet);
 		}
@@ -74,7 +77,7 @@ export function renderRules(
 					for (const node of [...record.addedNodes, ...record.removedNodes]) {
 						if (!(node instanceof Element)) continue;
 						if (node.matches('style,link')) return refresh();
-						if (node.isConnected) scan(node);
+						if (node.getRootNode() === scope) scan(node);
 						else pruneScopes();
 					}
 				}
@@ -100,13 +103,14 @@ export function renderRules(
 		const images = new Set<HTMLElement>();
 		let remaining = 32;
 		function overlap(group: Element) {
-			const pair = group.isConnected ? layers(group, remaining > 0) : undefined;
+			const pair = group.getRootNode() === scope ? layers(group, remaining > 0) : undefined;
 			const next = pair ? [pair.backing, pair.label] : [];
 			for (const node of members.get(group) ?? []) {
 				if (next.includes(node)) continue;
 				pairs.delete(node);
 				sizes?.unobserve(node);
-				if (node instanceof HTMLElement && node.isConnected) corrections.inspect(node);
+				if (node instanceof HTMLElement && node.getRootNode() === scope)
+					corrections.inspect(node);
 			}
 			if (!pair) {
 				members.delete(group);
@@ -150,8 +154,15 @@ export function renderRules(
 				if (node instanceof HTMLElement) visit(node);
 		}
 		function updateMotion() {
-			const motion = motionPlan(doc, output, tuning, doc.getAnimations(), policy.selectors);
-			for (const node of animations) corrections.inspect(node);
+			const motion = motionPlan(
+				doc,
+				output,
+				tuning,
+				scope.getAnimations(),
+				scope === doc && policy.selectors
+			);
+			for (const node of animations)
+				if (node.getRootNode() === scope) corrections.inspect(node);
 			animations.clear();
 			for (const [node, boxes] of motion.targets) {
 				if (!(node instanceof HTMLElement) || node.getRootNode() !== scope) continue;
@@ -173,14 +184,14 @@ export function renderRules(
 		const displayedAccent = () =>
 			!policy.shared ? inferAccent(doc, colorReader())?.join() : undefined;
 		function mutations(records: MutationRecord[]) {
-			const inputs = records.filter((record) => record.attributeName !== attribute);
+			const inputs = records.filter((record) => !record.attributeName?.startsWith(attribute));
 			if (!inputs.length) return;
 			const changed = new Set<HTMLElement>();
 			const groups = new Set<Element>();
 			remaining = 32;
 			for (const record of inputs) {
 				if (record.target instanceof HTMLStyleElement) return refresh();
-				if (record.target instanceof HTMLElement) {
+				if (record.target instanceof HTMLElement && record.target.getRootNode() === scope) {
 					if (
 						record.attributeName === 'style' ||
 						record.attributeName === 'role' ||

@@ -80,6 +80,42 @@ it('releases CSS gradient corrections when a state selector removes the image', 
 	expect(getComputedStyle(row).backgroundColor).toBe(dark);
 });
 
+it('transfers inline ownership between roots regardless of observer order', async () => {
+	const host = document.createElement('div');
+	const shadow = host.attachShadow({ mode: 'open' });
+	const card = document.createElement('span');
+	card.style.backgroundColor = 'white';
+	document.body.append(host, card);
+	page.apply(defaults);
+	for (const root of [shadow, document.body, shadow]) {
+		root.append(card);
+		await Promise.resolve();
+		expect(getComputedStyle(card).backgroundColor).toBe(dark);
+		expect(card.getAttributeNames()).toHaveLength(2);
+	}
+	card.style.backgroundColor = 'red';
+	card.remove();
+	await Promise.resolve();
+	expect(card.getAttributeNames()).toEqual(['style']);
+});
+
+it('never copies document keyframes into a shadow with its own definition', () => {
+	const host = document.createElement('div');
+	const shadow = host.attachShadow({ mode: 'open' });
+	const style = document.createElement('style');
+	style.textContent =
+		'@keyframes pulse{from{background-color:white}to{background-color:red}} article{animation:pulse 1s infinite paused}';
+	const local = document.createElement('style');
+	local.textContent = style.textContent.replace('white', 'blue');
+	const card = document.createElement('article');
+	shadow.append(local, card);
+	document.body.append(style, host, document.createElement('article'));
+	const timelines = vi.spyOn(document, 'getAnimations');
+	page.apply(defaults);
+	expect(getComputedStyle(card).backgroundColor).toBe('rgb(0, 0, 255)');
+	expect(timelines).toHaveBeenCalledOnce();
+});
+
 it('keeps the document and an open shadow independently responsive', async () => {
 	const style = document.createElement('style');
 	style.textContent = 'article{background:white}article.hot{background:red}';
