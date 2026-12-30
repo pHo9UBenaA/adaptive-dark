@@ -188,6 +188,38 @@ it('coalesces viewport changes and cancels the next frame on teardown', () => {
 	expect(refresh).toHaveBeenCalledOnce();
 });
 
+it('replaces inactive theme subscriptions without retaining their callback or CSS scan', async () => {
+	vi.useFakeTimers();
+	const sheet = authorSheet();
+	const first = vi.fn();
+	const current = vi.fn();
+	page.watchTheme(first);
+	document.body.classList.add('old');
+	await Promise.resolve();
+	page.watchTheme(current, 'fixed');
+	const reads = vi.spyOn(sheet, 'cssRules', 'get');
+	document.body.classList.remove('old');
+	await Promise.resolve();
+	vi.advanceTimersByTime(500);
+	expect(first).not.toHaveBeenCalled();
+	expect(current).toHaveBeenCalledOnce();
+	expect(reads).not.toHaveBeenCalled();
+});
+
+it.each(['scan', 'resize'])('restores output when a deferred %s fails', (source) => {
+	vi.useFakeTimers();
+	const sheet = authorSheet();
+	page.apply(defaults);
+	vi.spyOn(sheet, 'cssRules', 'get').mockImplementation(() => {
+		throw new Error('read interrupted');
+	});
+	if (source === 'resize') window.dispatchEvent(new Event('resize'));
+	expect(() => vi.advanceTimersByTime(500)).toThrow('read interrupted');
+	expect(document.adoptedStyleSheets).toEqual([...original, sheet]);
+	expect(color()).toBe('rgb(255, 255, 255)');
+	vi.advanceTimersByTime(1000);
+});
+
 it('rolls back on unexpected author stylesheet read errors', () => {
 	const sheet = authorSheet();
 	vi.spyOn(sheet, 'cssRules', 'get').mockImplementation(() => {

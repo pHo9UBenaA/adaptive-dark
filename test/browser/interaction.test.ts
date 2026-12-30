@@ -56,7 +56,14 @@ it('resamples selected and pressed buttons even without a focus change', async (
 });
 
 it('stops pending theme checks when access is removed', async () => {
+	vi.useFakeTimers();
 	const refresh = vi.fn();
+	async function expectThemeFrame() {
+		await Promise.resolve();
+		vi.advanceTimersToNextFrame();
+		expect(refresh).toHaveBeenCalledOnce();
+		refresh.mockClear();
+	}
 	const root = document.documentElement;
 	const style = document.createElement('style');
 	style.textContent = 'body {color:green}';
@@ -64,26 +71,22 @@ it('stops pending theme checks when access is removed', async () => {
 	try {
 		page.watchTheme(refresh);
 		for (const attribute of ['class', 'data-theme', 'data-color-mode']) {
-			refresh.mockClear();
 			root.setAttribute(attribute, 'active');
-			await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+			await expectThemeFrame();
 		}
-		refresh.mockClear();
 		style.firstChild?.replaceWith('body {color:red}');
-		await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-		refresh.mockClear();
+		await expectThemeFrame();
 		const text = style.firstChild;
 		if (text) text.nodeValue = 'body {color:blue}';
-		await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-		refresh.mockClear();
+		await expectThemeFrame();
 		root.className = 'pending';
 		await Promise.resolve();
 		page.restore();
 		root.className = 'inactive';
-		await nextFrame();
-		await nextFrame();
+		vi.advanceTimersByTime(500);
 		expect(refresh).not.toHaveBeenCalled();
 	} finally {
+		vi.useRealTimers();
 		style.remove();
 		for (const key of ['class', 'data-theme', 'data-color-mode']) root.removeAttribute(key);
 	}

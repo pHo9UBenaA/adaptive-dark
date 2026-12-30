@@ -4,6 +4,7 @@ import type { Page, Rendering } from '../../ports/page';
 import { colorReader } from './colors';
 import { black } from './paint';
 import { createPatternReader } from './pattern';
+import { rollbackOnError } from './rollback';
 import { renderRules } from './rule-rendering';
 import { watchStylesheets } from './stylesheets';
 import { transitionTargets } from './transitions';
@@ -30,13 +31,22 @@ export function createPage(doc: Document): Page {
 	let refreshTheme: (() => void) | undefined;
 	let stopSheets: (() => void) | undefined;
 
+	const guard = rollbackOnError(restore);
 	function watchTheme(refresh: () => void, strategy: Rendering['colorStrategy'] = 'adaptive') {
+		theme?.disconnect();
+		cancelAnimationFrame(refreshFrame);
+		if (!rendering) {
+			stopSheets?.();
+			stopSheets =
+				strategy === 'fixed'
+					? undefined
+					: watchStylesheets(doc, () => [doc], sheet, refresh, guard);
+		}
 		refreshTheme = refresh;
-		if (strategy !== 'fixed') stopSheets ??= watchStylesheets(doc, () => [doc], sheet, refresh);
 		theme = new MutationObserver((records) => {
 			if (!records.some(mayChangeTheme)) return;
 			cancelAnimationFrame(refreshFrame);
-			refreshFrame = requestAnimationFrame(refresh);
+			refreshFrame = requestAnimationFrame(guard(refresh));
 		});
 		const options = {
 			attributes: true,
@@ -64,6 +74,7 @@ export function createPage(doc: Document): Page {
 
 	function apply(tuning: Rendering) {
 		resetOutput();
+		if (tuning.additionalCorrections === false) patterns.stop();
 		function refresh() {
 			if (refreshTheme) refreshTheme();
 			else apply(tuning);
@@ -72,7 +83,7 @@ export function createPage(doc: Document): Page {
 			const active = renderRules(doc, sheet, tuning, refresh, attribute, patterns, restore);
 			rendering = active;
 			if (tuning.colorStrategy !== 'fixed')
-				stopSheets = watchStylesheets(doc, active.scopes, sheet, refresh);
+				stopSheets = watchStylesheets(doc, active.scopes, sheet, refresh, guard);
 		} catch (error) {
 			restore();
 			throw error;

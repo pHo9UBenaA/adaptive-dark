@@ -1,3 +1,5 @@
+import type { Guard } from './rollback';
+
 type Scope = Document | ShadowRoot;
 
 function rules(sheet: CSSStyleSheet) {
@@ -50,7 +52,8 @@ export function watchStylesheets(
 	doc: Document,
 	scopes: () => Iterable<Scope>,
 	output: CSSStyleSheet,
-	refresh: () => void
+	refresh: () => void,
+	guard: Guard
 ) {
 	const controller = new AbortController();
 	const options = { signal: controller.signal };
@@ -60,18 +63,20 @@ export function watchStylesheets(
 	let cursor = 0;
 	let scan = inputs(scopes(), output);
 
+	const rebuild = guard(() => {
+		frame = 0;
+		refresh();
+		// A session refresh normally replaces this watcher and its snapshot.
+		if (controller.signal.aborted) return;
+		snapshot = [...inputs(scopes(), output)];
+		cursor = 0;
+		scan = inputs(scopes(), output);
+	});
 	function invalidate() {
-		if (doc.hidden || frame) return;
-		frame = requestAnimationFrame(() => {
-			frame = 0;
-			snapshot = [...inputs(scopes(), output)];
-			cursor = 0;
-			scan = inputs(scopes(), output);
-			refresh();
-		});
+		if (!doc.hidden && !frame) frame = requestAnimationFrame(rebuild);
 	}
 
-	function check() {
+	const check = guard(() => {
 		const deadline = performance.now() + 1;
 		while (!frame) {
 			const next = scan.next();
@@ -89,7 +94,7 @@ export function watchStylesheets(
 			}
 		}
 		timer = window.setTimeout(check, 400);
-	}
+	});
 
 	function visibility() {
 		clearTimeout(timer);

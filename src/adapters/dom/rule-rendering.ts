@@ -5,6 +5,7 @@ import { formState } from './form-state';
 import { motionPlan } from './motion';
 import { layers } from './overlap';
 import { createPatternReader } from './pattern';
+import { rollbackOnError } from './rollback';
 import { watchCoverage } from './rule-coverage';
 import { compileRules, type RulePlan } from './rule-palette';
 import { auxiliarySheet } from './stylesheets';
@@ -35,16 +36,7 @@ export function renderRules(
 		for (const subscription of active.values()) subscription.stop();
 		active.clear();
 	}
-	function guarded<Args extends unknown[]>(run: (...args: Args) => void) {
-		return (...args: Args) => {
-			try {
-				run(...args);
-			} catch (error) {
-				restore();
-				throw error;
-			}
-		};
-	}
+	const guarded = rollbackOnError(restore);
 	function discover(node: Element) {
 		if (node.shadowRoot && !active.has(node.shadowRoot))
 			attach(node.shadowRoot, auxiliarySheet());
