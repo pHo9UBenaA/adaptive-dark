@@ -62,14 +62,18 @@ it('limits geometry reads per update and stops observing layers after they retur
 it('rechecks only the resized pair without churning observers on other layers', async () => {
 	const { group, backing, label } = overlap('width:60px');
 	page.restore();
-	group.style.width = '80px';
+	const container = document.createElement('main');
+	container.style.width = '80px';
+	document.body.append(container);
+	container.append(group);
 	const other = group.cloneNode(true);
 	document.body.append(other);
 	const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
 	const release = vi.spyOn(ResizeObserver.prototype, 'unobserve');
 	page.apply(defaults);
 	expect(getComputedStyle(label).color).toBe('rgb(0, 0, 0)');
-	group.style.width = '50px';
+	// Only layout changes on the pair itself; neither layer has a mutation.
+	container.style.width = '50px';
 	await vi.waitFor(() =>
 		expect(getComputedStyle(backing).backgroundColor).toBe('rgb(29, 29, 29)')
 	);

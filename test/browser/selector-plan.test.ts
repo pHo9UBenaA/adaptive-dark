@@ -84,6 +84,51 @@ it.each(['', '!important'])('retains reset order and priority for all:initial%s'
 	expect(getComputedStyle(item).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 });
 
+it('keeps the document canvas out of a shadow plan', () => {
+	const item = fixture('body{background:url(data:,)}');
+	const shadow = item.attachShadow({ mode: 'open' });
+	const result = compileRules(document, new CSSStyleSheet(), defaults, 'data-local', shadow);
+	expect(result.pageImage).toBe(false);
+	expect(result.css).not.toContain('html');
+	expect(plan().pageImage).toBe(true);
+});
+
+it('keeps layout-only inline edits out of paint readback and releases obsolete effects', async () => {
+	const item = fixture('article{background:white;color:black}');
+	item.style.opacity = '.5';
+	page.apply(defaults);
+	expect(getComputedStyle(item).backgroundColor).toBe('rgb(255, 255, 255)');
+	const reads = vi.spyOn(window, 'getComputedStyle');
+	item.style.cssText = 'width:40px;background-image:none';
+	await Promise.resolve();
+	expect(reads).not.toHaveBeenCalledWith(item);
+	expect(item.getAttributeNames()).toEqual(['style']);
+	expect(getComputedStyle(item).backgroundColor).toBe('rgb(29, 29, 29)');
+});
+
+it('keeps isolated inline groups intact through unstyled intermediate descendants', () => {
+	const item = fixture('span{color:navy;background:white}');
+	item.style.opacity = '.6';
+	const bridge = document.createElement('section');
+	const label = document.createElement('span');
+	bridge.append(label);
+	item.append(bridge);
+	page.apply(defaults);
+	expect(getComputedStyle(label).color).toBe('rgb(0, 0, 128)');
+	expect(getComputedStyle(label).backgroundColor).toBe('rgb(255, 255, 255)');
+});
+
+it('does not reclassify a variable inline surface during an unrelated coverage scan', async () => {
+	const item = fixture('.unused{color:var(--ink)}');
+	item.style.backgroundColor = 'var(--paper, white)';
+	page.apply(defaults);
+	const remove = vi.spyOn(item, 'removeAttribute');
+	item.dispatchEvent(new Event('pointerover'));
+	await new Promise(requestAnimationFrame);
+	expect(remove).not.toHaveBeenCalled();
+	expect(getComputedStyle(item).backgroundColor).toBe('rgb(29, 29, 29)');
+});
+
 it('checks anonymous layers instead of publishing them in a new layer', () => {
 	const item = fixture('@layer {article{background:white}}');
 	page.apply(defaults);

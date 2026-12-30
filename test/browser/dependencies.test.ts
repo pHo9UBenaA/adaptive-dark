@@ -54,6 +54,37 @@ it('converts generated text against its own surface and restores the original st
 	expect(before().color).toBe('rgb(0, 0, 0)');
 });
 
+it.each(['', 'layer(base) supports(display:grid) screen'])(
+	'keeps following selectors outside the import conditions: %s',
+	async (condition) => {
+		const url = URL.createObjectURL(
+			new Blob(['article{background:white}'], { type: 'text/css' })
+		);
+		try {
+			const style = document.createElement('style');
+			style.textContent = `@import url("${url}") ${condition}; section{background:red}`;
+			const loaded = new Promise((resolve) =>
+				style.addEventListener('load', resolve, { once: true })
+			);
+			const article = document.createElement('article');
+			document.body.append(style, article);
+			await loaded;
+			page.apply(defaults);
+			const rules = Array.from(document.adoptedStyleSheets, (sheet) =>
+				Array.from(sheet.cssRules)
+			).flat();
+			const selectors = rules.flatMap((rule) =>
+				rule instanceof CSSStyleRule ? [rule.selectorText] : []
+			);
+			expect(selectors).toContain('section');
+			expect(selectors.includes('article')).toBe(!condition);
+			expect(getComputedStyle(article).backgroundColor).toBe(dark);
+		} finally {
+			URL.revokeObjectURL(url);
+		}
+	}
+);
+
 it('resolves readable imported rules after a CSSOM-only edit', async () => {
 	const url = URL.createObjectURL(
 		new Blob(['article{background:white}article.hot{background:red}'], { type: 'text/css' })

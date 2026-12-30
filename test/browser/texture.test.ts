@@ -68,11 +68,14 @@ it('updates CSS page imagery after decoding without resampling unrelated nodes',
 	style.textContent = 'body{background:url(/paper.png)}article{background:white}';
 	const card = document.createElement('article');
 	const removed = document.createElement('div');
+	const cleared = document.createElement('section');
 	removed.style.backgroundImage = 'url(data:,)';
-	document.body.append(style, card, removed);
+	cleared.style.backgroundImage = 'url(data:,)';
+	document.body.append(style, card, removed, cleared);
 	try {
 		page.apply(defaults);
 		removed.remove();
+		cleared.style.backgroundImage = 'none';
 		await new Promise(requestAnimationFrame);
 		await new Promise(requestAnimationFrame);
 		const reads = vi.spyOn(window, 'getComputedStyle');
@@ -80,7 +83,9 @@ it('updates CSS page imagery after decoding without resampling unrelated nodes',
 		expect(reads).not.toHaveBeenCalled();
 		pending.resolve(await texture());
 		await vi.waitFor(() => expect(blend()).toBe('multiply'));
-		expect(reads.mock.calls.some(([node]) => node === card || node === removed)).toBe(false);
+		expect(
+			reads.mock.calls.some(([node]) => node === card || node === removed || node === cleared)
+		).toBe(false);
 	} finally {
 		document.body.replaceChildren();
 	}
