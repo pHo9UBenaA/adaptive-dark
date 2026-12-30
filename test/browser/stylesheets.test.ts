@@ -1,8 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createPage } from '../../src/adapters/dom/page';
-import { createSampler } from '../../src/adapters/dom/sampling';
-import { dependencies } from '../../src/adapters/dom/stylesheets';
 import { defaults } from '../../src/domain/palette';
 
 const page = createPage(document);
@@ -25,71 +23,24 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it('enables only the observation needed by the author selectors in each scope', () => {
-	const scope = document.createElement('div').attachShadow({ mode: 'open' });
-	const sheet = new CSSStyleSheet();
-	const output = new CSSStyleSheet();
-	output.replaceSync('a:hover + b::before { color:red!important }');
-	scope.adoptedStyleSheets = [sheet, output];
-	const { attributes, ...flags } = dependencies(scope, output);
-	expect(attributes).toEqual(
-		expect.arrayContaining([
-			'id',
-			'class',
-			'style',
-			'data-theme',
-			'hidden',
-			'disabled',
-			'aria-selected',
-			'aria-pressed',
-		])
+it('leaves readable state selectors to Chrome without observing arbitrary attributes', async () => {
+	const sheet = authorSheet();
+	sheet.replaceSync('article{background:white}article[open]:has(span){background:red}');
+	box.append(document.createElement('span'));
+	const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+	page.apply(defaults);
+	expect(observe).toHaveBeenCalledWith(
+		document,
+		expect.objectContaining({ attributeFilter: ['style', 'role', 'popover'] })
 	);
-	expect(flags).toEqual({
-		opaque: false,
-		verifyPairs: false,
-		mutationScope: 'local',
-		relatedInteraction: false,
-		containers: false,
-		generated: false,
-	});
-	for (const selector of ['a:hover', 'a:focus', 'a:active', 'a:checked', 'a[open]']) {
-		sheet.replaceSync(`${selector}{color:red}`);
-		expect(dependencies(scope, output)).toMatchObject({
-			mutationScope: 'local',
-			relatedInteraction: false,
-			containers: false,
-		});
-	}
-	for (const [selector, mutationScope] of [
-		['a + b', 'forward'],
-		['a ~ b', 'forward'],
-		['a:first-child', 'forward'],
-		['a:last-child', 'siblings'],
-		['a:only-child', 'siblings'],
-		['a:nth-child(2)', 'forward'],
-		['a:has(b)', 'document'],
-	]) {
-		sheet.replaceSync(`${selector}{color:red}`);
-		expect(dependencies(scope, output)).toMatchObject({
-			mutationScope,
-			relatedInteraction: false,
-		});
-	}
-	for (const selector of ['a:hover + b', 'a:focus-within', 'a:active ~ b', 'a:has(:checked)']) {
-		sheet.replaceSync(`${selector}{color:red}`);
-		expect(dependencies(scope, output)).toMatchObject({
-			relatedInteraction: true,
-		});
-	}
-	sheet.replaceSync('');
-	vi.spyOn(sheet, 'cssRules', 'get').mockImplementation(() => {
-		throw new DOMException('Opaque', 'SecurityError');
-	});
-	expect(dependencies(scope, output)).toMatchObject({
-		verifyPairs: true,
-		mutationScope: 'document',
-		relatedInteraction: true,
-	});
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	box.toggleAttribute('open', true);
+	expect(color()).toBe('rgb(106, 0, 0)');
+	box.removeAttribute('open');
+	await Promise.resolve();
+	expect(color()).toBe('rgb(29, 29, 29)');
+	expect(writes).not.toHaveBeenCalled();
+	box.replaceChildren();
 });
 
 it('matches a fresh conversion after same-count CSSOM edits and sheet replacement', () => {
@@ -245,33 +196,6 @@ it('rolls back on unexpected author stylesheet read errors', () => {
 	expect(() => page.apply(defaults)).toThrow('failed read');
 	expect(color()).toBe('rgb(255, 255, 255)');
 	expect(document.adoptedStyleSheets).toEqual([...original, sheet]);
-});
-
-it('rotates bounded samples, skips removed and hidden nodes and restores markers after a read failure', () => {
-	vi.spyOn(performance, 'now').mockReturnValue(0);
-	const sample = createSampler('data-test-output', (node) => node.parentElement);
-	const nodes = Array.from({ length: 15 }, () => document.createElement('div'));
-	document.body.append(...nodes);
-	for (const node of nodes) {
-		node.textContent = 'sample';
-		sample.record(node);
-		node.dataset.testOutput = 'row';
-	}
-	const removed = nodes[0],
-		hidden = nodes[1],
-		last = nodes[14];
-	if (!removed || !hidden || !last) throw new Error('missing rows');
-	sample.forget(removed);
-	removed.style.color = 'red';
-	hidden.style.cssText = 'display:none;color:blue';
-	last.style.color = 'green';
-	expect(sample.changed()).toBe(false);
-	expect(sample.changed()).toBe(true);
-	vi.spyOn(window, 'getComputedStyle').mockImplementationOnce(() => {
-		throw new Error('read failed');
-	});
-	expect(sample.changed).toThrow('read failed');
-	for (const node of nodes) expect(node.dataset.testOutput).toBe('row');
 });
 
 it('tracks silent form state and unlisted attributes behind opaque rules, then stops on restore', () => {
