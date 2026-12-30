@@ -24,7 +24,7 @@
 	"adaptive": { "message": "C · サイトの色をもとに調整" },
 	"additionalCorrections": { "message": "表示の追加補正" },
 	"correctionCost": {
-		"message": "読みにくい文字や明るいままの背景を補正します。オンにすると、ページの表示や操作が遅くなることがあります。"
+		"message": "文字と背景を補正します。オンにすると、表示や操作が遅くなることがあります。"
 	},
 	"system": { "message": "システム設定に合わせる" },
 	"on": { "message": "明るいページでオン" },
