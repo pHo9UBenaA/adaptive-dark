@@ -6,7 +6,7 @@ const measurementBudget = 32;
 
 export function watchLayers(
 	scope: Scope,
-	{ guard, signal }: ScopeEvents,
+	{ guard, signal }: Pick<ScopeEvents, 'guard' | 'signal'>,
 	corrections: Pick<Corrections, 'inspect' | 'protect' | 'sample' | 'publish'>
 ) {
 	let sizes: ResizeObserver | undefined;

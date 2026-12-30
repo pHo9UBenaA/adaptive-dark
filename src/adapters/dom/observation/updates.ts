@@ -1,6 +1,6 @@
 import type { Tuning } from '../../../domain/palette';
 import type { RenderingPolicy } from '../../../domain/rendering';
-import { colorReader, inferAccent } from '../colors';
+import { accentSelector, colorReader, inferAccent } from '../colors';
 import { createCorrections } from '../corrections/inspect';
 import type { createPatternReader } from '../pattern';
 import type { CorrectionPlan } from '../styles/compiler';
@@ -11,9 +11,11 @@ import { watchLayers } from './layers';
 import { observeMutations, visitTree, type Scope, type ScopeEvents } from './mutations';
 
 function changesControls(record: MutationRecord) {
-	const controls = 'a[href],button,[role="button"]';
 	for (const node of [...record.addedNodes, ...record.removedNodes]) {
-		if (node instanceof Element && (node.matches(controls) || node.querySelector(controls)))
+		if (
+			node instanceof Element &&
+			(node.matches(accentSelector) || node.querySelector(accentSelector))
+		)
 			return true;
 	}
 	return false;
@@ -57,16 +59,13 @@ export function watchCorrections(
 		corrections.publish();
 	}
 	visitTree(scope, inspect);
-	const updateMotion = watchAnimations(
-		scope,
-		events,
-		plan,
+	const updateMotion = watchAnimations(scope, events, corrections, {
 		tuning,
 		output,
-		policy.selectors,
-		animations,
-		corrections
-	);
+		targets: animations,
+		authorInk: plan.properties.authorInk,
+		definitions: policy.selectors ? plan.animated : undefined,
+	});
 	const schedule = plan.verify
 		? watchCoverage(scope, corrections, events, watchForms)
 		: undefined;

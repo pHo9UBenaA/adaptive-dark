@@ -3,8 +3,8 @@ import { black, white, mapSurface } from '../../../domain/rendering';
 import { blend, textOpacity } from '../../../domain/theme';
 import { colorReader } from '../colors';
 import { lightGradient } from '../gradient';
+import { elevatedSelector, isolated, type Backdrop } from './inputs';
 
-export type Backdrop = RGB | 'unknown' | 'isolated';
 export type Paint = { background: Backdrop; rule: string };
 
 type AuthorPaint = { ink: string; fill: string };
@@ -20,13 +20,7 @@ function boundary(
 	inherited: Backdrop,
 	decoration?: DecorationCheck
 ) {
-	if (
-		inherited === 'isolated' ||
-		style.opacity !== '1' ||
-		style.mixBlendMode !== 'normal' ||
-		style.maskImage !== 'none'
-	)
-		return 'isolated';
+	if (isolated(style, inherited)) return 'isolated';
 	if (!element) return style.backgroundImage === 'none' ? undefined : 'image';
 	if (
 		element.hasAttribute('style') &&
@@ -83,7 +77,7 @@ export function createPainter(
 			const rule = typeof inherited === 'string' ? '' : `color:${ink}!important`;
 			return { background: blocked ?? inherited, rule };
 		}
-		const elevated = element?.matches('dialog,[role=dialog],[popover]');
+		const elevated = element?.matches(elevatedSelector);
 		const bordered = style.borderStyle !== 'none';
 		const ordinary = !page && !bordered && !elevated && !gradient && !tile;
 		if (

@@ -11,8 +11,9 @@ import { blend, textOpacity } from '../../../domain/theme';
 import { colorReader, type ColorReader } from '../colors';
 import type { createPatternReader } from '../pattern';
 import type { PaintContext } from '../styles/properties';
-import { createPainter, type Backdrop } from './paint';
-import { correctionSheet, plainInline } from './sheet';
+import { elevatedSelector, isolated, plainInline, type Backdrop } from './inputs';
+import { createPainter } from './paint';
+import { correctionSheet } from './sheet';
 
 const excluded = 'img,video,canvas,svg,iframe,object,embed,picture,script,style,link,meta,head';
 
@@ -89,7 +90,6 @@ export function createCorrections(
 		bind(node, selectorImage ? 'resolved' : 'exception', rule, result.background);
 	}
 
-	// Literal inline declarations remain readable while the previous marker is active.
 	function literal(node: HTMLElement, base: RGB) {
 		const read = colorReader();
 		const rules: string[] = [];
@@ -121,7 +121,7 @@ export function createCorrections(
 		if (node.closest(excluded)) return release(node);
 		const inherited = backing(node);
 		if (inherited === 'isolated') return protect(node, true);
-		const elevated = node.matches('dialog,[role=dialog],[popover]');
+		const elevated = node.matches(elevatedSelector);
 		if (!kind && !elevated && !node.hasAttribute('style')) return;
 		const inline = node.style;
 		const effect = inline.backgroundImage && inline.backgroundImage !== 'none';
@@ -172,13 +172,7 @@ export function createCorrections(
 		const kind = get(node)?.kind;
 		if (kind === 'exception' || kind === 'literal') return;
 		const inherited = backing(node);
-		if (
-			inherited === 'isolated' ||
-			style.opacity !== '1' ||
-			style.maskImage !== 'none' ||
-			style.mixBlendMode !== 'normal'
-		)
-			return protect(node, true);
+		if (isolated(style, inherited)) return protect(node, true);
 		if (style.getPropertyValue(locked) === '1') return protect(node);
 		if (style.backgroundImage !== 'none') return exceptional(node, style, inherited);
 		if (kind === 'protected') return inspect(node);

@@ -1,22 +1,8 @@
 import { auxiliarySheet } from '../stylesheets';
-import type { Backdrop } from './paint';
+import { plainInline, type Backdrop } from './inputs';
 
 type Kind = 'literal' | 'protected' | 'opacity' | 'resolved' | 'exception';
 type Binding = { rule: string; kind: Kind; background?: Backdrop | undefined };
-
-export function plainInline(node: HTMLElement) {
-	const style = node.style;
-	return (
-		!node.matches('dialog,[role=dialog],[popover]') &&
-		(!style.backgroundImage || style.backgroundImage === 'none') &&
-		(!style.opacity || style.opacity === '1') &&
-		!style.maskImage &&
-		!style.mixBlendMode &&
-		!style.getPropertyPriority('color') &&
-		!style.getPropertyPriority('background-color') &&
-		!/var\(|currentcolor|light-dark\(/i.test(style.cssText)
-	);
-}
 
 // Bindings describe the next batch. Only publish() changes the stylesheet.
 export function correctionSheet(scope: Document | ShadowRoot, attribute: string) {

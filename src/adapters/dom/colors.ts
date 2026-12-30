@@ -45,9 +45,11 @@ export function colorReader() {
 
 export type ColorReader = ReturnType<typeof colorReader>;
 
+export const accentSelector = 'a[href],button,[role="button"]';
+
 export function inferAccent(doc: Document, read: ColorReader) {
 	const samples: RGB[] = [];
-	for (const element of doc.querySelectorAll('a[href],button,[role="button"]')) {
+	for (const element of doc.querySelectorAll(accentSelector)) {
 		const style = getComputedStyle(element);
 		const paint = read(element.matches('a[href]') ? style.color : style.backgroundColor);
 		if (paint) samples.push(paint.color);
