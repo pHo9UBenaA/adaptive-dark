@@ -24,6 +24,12 @@ A without corrections publishes only document CSS. It does not walk the DOM for 
 
 B uses the shared palette rather than transforming the original hue. It preserves alpha and gives selected interaction and relational selectors a distinct surface. This is a heuristic: `:has()` does not necessarily imply selection, and ordinary class changes can still map to the same color. Both B and C follow readable stylesheet edits and discover open shadow roots even with corrections off.
 
+### Fixed roles
+
+A uses [HTML and ARIA roles](../../src/adapters/dom/styles/fixed-styles.ts), not class names or nesting depth. Articles, site navigation, overlays and controls have separate surfaces. Generic wrappers and table cells stay transparent so that images and selected rows remain visible. Selection takes precedence over hover and active backgrounds; a keyboard focus ring moves outside the selected control. Native pickers keep their browser appearance. The [palette](../../src/domain/rendering.ts) tunes text and borders against the brighter of the active and selected surfaces.
+
+Style placeholders, selection, list markers and modal backdrops. Leave arbitrary `::before` and `::after` fills alone. CSS selectors cannot reliably distinguish a white panel from an icon, a mask or an intentional overlay. A light generated panel can therefore remain light.
+
 ## Exit criteria
 
 Compare all six combinations against disabled rendering on identical startup, open, return and pagination workloads. Check contrast, controls, selected states, transparent content and cleanup separately from timing. Do not count an unreadable or missing state as a performance win. Synthetic timings do not establish live application performance. Remove strategies that offer no useful tradeoff after evaluation rather than committing to permanent support for six configurations.
@@ -55,3 +61,11 @@ The public HTML/CSS survey attempted 25 pages. Two failed to load. Each configur
 | C    | On          |               22 |                   0 / 580 |            3 / 670 |
 
 Keep A as the low-work baseline, not a release recommendation. The larger startup difference came from enabling corrections, not choosing between B and C. The measurements do not establish a speed advantage for B over C. Reconsider retaining both after comparing which site-specific colors and controls remain usable in everyday use.
+
+## Fixed role evaluation at b237e44
+
+Compared with e6ece02, the fixed stylesheet now recognizes explicit selection and other control states. A class change with no semantic state can still be invisible. The same HTML/CSS survey produced comparable samples on 22 of 25 pages. With corrections off, severe contrast losses fell from 99/577 to 57/578 initially readable samples; light backgrounds fell from 38/628 to 16/670. With corrections on, losses were 2/565 and 2/566 respectively. These are aggregate counts, not judgments about every element or the same text in every run.
+
+On static Bulma, Wikipedia, GitHub and MUI pages, both opaque and translucent overrides for broad non-control `::before` and `::after` selectors added fills to 199 previously transparent boxes and changed six masked boxes. Restricting the override to `html`, `body` and `main` changed none of the sampled boxes on those pages, but recolored a masked icon in a synthetic `main::after` case. Neither approach reliably isolated light panels. The [browser tests](../../test/browser/fixed-styles.test.ts) protect generated decorations and exercise keyboard, pointer and table states.
+
+Wrapping every role list in `:where()` raised median Chrome style recalculation time from 8.0 to 14.1 ms when inserting and removing 10,000 elements. Exposing tag and attribute selectors directly reduced the final paired comparison to 8.1 versus 7.5 ms, with one recalculation each. Layout median/p95 was 7.1/9.0 versus 7.3/11.1 ms. In 30 rotated rounds of the synthetic list workload with `aria-selected` on the new row, startup medians were 27.0 versus 25.2 ms with corrections off and 59.8 versus 57.5 ms with corrections on. Paired median changes across open, return and pagination ranged from −0.6 to +0.7 ms. These are not measurements of signed-in Gmail.

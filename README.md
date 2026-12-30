@@ -16,7 +16,7 @@ The popup saves settings for the current scheme and hostname, including all port
 
 Start with **A · Fixed colors** and **Additional color corrections** off. This is the default for new profiles. Saving changes updates already injected pages without reloading. Preferences saved before these controls were added retain C with corrections on.
 
-- **A** uses a fixed stylesheet. It can miss site-specific text colors or hide a selection that relies only on a background change.
+- **A** uses HTML elements and ARIA roles to distinguish navigation, content, dialogs and controls. Generic wrappers stay transparent. A can miss selections expressed only through site-specific CSS or leave a light background on `::before` or `::after`.
 - **B** applies shared colors through the site's readable CSS selectors. Try it if A loses contrast or state feedback.
 - **C** transforms the site's original colors and samples recurring accents. Use it when the site's color distinctions matter.
 
