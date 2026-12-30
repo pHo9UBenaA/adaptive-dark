@@ -59,7 +59,7 @@ export function compileRules(
 	// Defer literal text conversion until all possible surfaces are known.
 	const parts: Array<string | { color: RGB; role: 'text' | 'border' }> = [];
 
-	function declaration(value: string, role: PaintRole, priority: string) {
+	function declaration(value: string, role: PaintRole, priority: string, selector = '') {
 		if (!value) return;
 		const property = role === 'text' ? 'color' : 'background-color';
 		const end = priority ? '!important;' : ';';
@@ -73,7 +73,9 @@ export function compileRules(
 		}
 		if (palette) {
 			// Preserve live transparency without using the site's hue or lightness.
-			const color = palette[role];
+			const feedback =
+				role === 'surface' && /:(?:has|hover|active|checked|focus|target)\b/.test(selector);
+			const color = feedback ? palette.selected : palette[role];
 			const mapped =
 				/^(?:var|light-dark)\(/i.test(value) || read(value)?.alpha !== 1
 					? `rgb(from ${value} ${color.join(' ')} / alpha)`
@@ -213,7 +215,8 @@ export function compileRules(
 			declaration(
 				fill,
 				role,
-				style.getPropertyPriority(variable ? 'background' : 'background-color')
+				style.getPropertyPriority(variable ? 'background' : 'background-color'),
+				selectorText
 			);
 			for (const side of ['top', 'right', 'bottom', 'left']) {
 				const property = `border-${side}-color`;

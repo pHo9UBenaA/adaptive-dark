@@ -43,9 +43,9 @@ test('switches all six strategies on an injected page and restores global settin
 			badge = page.locator('span');
 		const dark = 'rgb(29, 29, 29)',
 			red = 'rgb(106, 0, 0)',
-			raw = 'rgb(255, 0, 0)';
+			transparent = 'rgba(0, 0, 0, 0)';
 		await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(15, 15, 15)');
-		await expect(row).toHaveCSS('background-color', raw);
+		await expect(row).toHaveCSS('background-color', transparent);
 		for (const strategy of ['fixed', 'palette', 'adaptive'])
 			for (const enabled of [false, true]) {
 				await options.locator('[name=colorStrategy]').selectOption(strategy);
@@ -54,7 +54,7 @@ test('switches all six strategies on an injected page and restores global settin
 				await expect(options.getByRole('status')).not.toBeEmpty();
 				await expect(row).toHaveCSS(
 					'background-color',
-					strategy === 'palette' ? dark : strategy === 'fixed' && !enabled ? raw : red
+					strategy === 'palette' ? dark : strategy === 'fixed' ? transparent : red
 				);
 				await expect(badge).toHaveCSS(
 					'background-color',
@@ -70,7 +70,7 @@ test('switches all six strategies on an injected page and restores global settin
 				},
 			})
 		);
-		await expect(row).toHaveCSS('background-color', raw);
+		await expect(row).toHaveCSS('background-color', transparent);
 		await worker.evaluate(() => chrome.storage.local.remove('https://granted.test/*'));
 		await expect(row).toHaveCSS('background-color', red);
 		expect(await original.evaluate((node) => node.isConnected)).toBe(true);

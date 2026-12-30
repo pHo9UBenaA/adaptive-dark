@@ -21,7 +21,12 @@ export function sharedPalette(tuning: Tuning, fixed: boolean) {
 		return `:where(${selector}){background-color:${rgb(fill)}${end};color:${rgb(text)}${end}}`;
 	}
 	const controls = 'button,input:not([type=image]),textarea,select,[role=button]';
+	// A light wrapper behind fixed light ink is unreadable. Let the canvas
+	// show through layout boxes instead of painting every nested box opaque.
+	const layout =
+		':where(div,section,aside,nav,header,footer,form,fieldset,ul,ol,li,dl,dt,dd,table,thead,tbody,tr,td,th,p,h1,h2,h3,h4,h5,h6,pre,code,blockquote,figure,figcaption):where(:not([style]))';
 	const css =
+		(fixed ? `${layout}{background-color:transparent!important;color:inherit!important}` : '') +
 		`:where(html){color-scheme:dark${priority}}` +
 		pair('html,body', page) +
 		(fixed ? pair('main,article', surface) : '') +
@@ -39,6 +44,7 @@ export function sharedPalette(tuning: Tuning, fixed: boolean) {
 		css,
 		page,
 		surface,
+		selected,
 		text,
 		border,
 		backgrounds: [page, surface, control, raised, selected].map(rgb),

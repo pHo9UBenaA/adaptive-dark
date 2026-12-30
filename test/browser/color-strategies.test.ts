@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { colorReader } from '../../src/adapters/dom/colors';
 import { createPage } from '../../src/adapters/dom/page';
 import { defaults } from '../../src/domain/palette';
 
@@ -58,6 +59,33 @@ it('keeps fixed CSS independent of site CSS, controls and DOM size', async () =>
 	expect(fill(button)).toBe('rgb(255, 255, 255)');
 });
 
+it('keeps nested layout containers transparent and readable in fixed mode', () => {
+	const { row } = fixture('main,div{background:white;color:black} h2{color:navy}');
+	const main = document.createElement('main');
+	const label = document.createElement('h2');
+	row.append(label);
+	main.append(row);
+	document.body.append(main);
+	page.apply(fixed);
+	expect(fill(main)).toBe('rgb(29, 29, 29)');
+	expect(fill(row)).toBe('rgba(0, 0, 0, 0)');
+	expect(getComputedStyle(label).color).toBe('rgb(232, 232, 232)');
+	row.setAttribute('aria-selected', 'true');
+	expect(fill(row)).not.toBe('rgba(0, 0, 0, 0)');
+});
+
+it('distinguishes relational feedback from an ordinary surface in palette mode', () => {
+	const { row, badge } = fixture('div{background:white}div:has([open]){background:red}');
+	row.append(badge);
+	page.apply(palette);
+	const before = fill(row);
+	badge.toggleAttribute('open');
+	expect(fill(row)).not.toBe(before);
+	expect(fill(row)).not.toBe('rgb(255, 0, 0)');
+	badge.toggleAttribute('open');
+	expect(fill(row)).toBe(before);
+});
+
 it('maps readable selector paints to a common palette without accent inference', () => {
 	const { row } = fixture(
 		'div{background:red;color:blue;border:1px solid red}div.alt{background:green;color:orange} div.clear{background:transparent;color:transparent}'
@@ -92,6 +120,82 @@ it.each([fixed, palette, { ...base, colorStrategy: 'adaptive' } as const])(
 		expect(document.adoptedStyleSheets).toHaveLength(1);
 	}
 );
+
+it.each([fixed, palette])(
+	'tunes shared colors and separates controls from surfaces: $colorStrategy',
+	(settings) => {
+		const { row } = fixture('button{background:white} a{color:blue}');
+		const button = document.createElement('button');
+		const article = document.createElement('article');
+		const dialog = document.createElement('dialog');
+		const link = document.createElement('a');
+		link.href = '#';
+		row.append(button, article, dialog, link);
+		page.apply(settings);
+		expect(getComputedStyle(document.documentElement).colorScheme).toBe('dark');
+		expect(fill(article)).toBe(settings === fixed ? 'rgb(29, 29, 29)' : 'rgba(0, 0, 0, 0)');
+		expect(fill(button) === 'rgb(29, 29, 29)').toBe(settings === palette);
+		expect(fill(dialog)).not.toBe(fill(button));
+		const color = getComputedStyle(link).color;
+		expect(color).not.toBe('rgb(0, 0, 255)');
+		const border = getComputedStyle(button).borderTopColor;
+		expect(border).not.toBe(getComputedStyle(button).color);
+		page.apply({
+			...settings,
+			oled: true,
+			contrast: 80,
+			warmth: 100,
+			saturation: 0,
+			brightness: 90,
+		});
+		expect(fill(document.body)).toBe('rgb(0, 0, 0)');
+		expect(getComputedStyle(link).color).not.toBe(color);
+		expect(getComputedStyle(button).borderTopColor).not.toBe(border);
+	}
+);
+
+it('keeps variable and literal alpha without emitting correction metadata in base-only mode', () => {
+	const { row } = fixture(
+		'div{color:rgb(10 20 30 / .5);background-color:var(--surface);--surface:white}div.clear{--surface:transparent}'
+	);
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	page.apply(palette);
+	const css = writes.mock.calls[0]?.[0];
+	expect(css).not.toContain('@property');
+	expect(css).not.toContain('data-ad-');
+	const read = colorReader();
+	expect(read(getComputedStyle(row).color)?.alpha).toBeCloseTo(0.5, 2);
+	expect(read(fill(row))?.color).toEqual([29, 29, 29]);
+	row.className = 'clear';
+	expect(read(fill(row))).toBeUndefined();
+});
+
+it('does not inspect keyframe definitions or infer accents with fixed corrections', () => {
+	const { style, row } = fixture(
+		'@keyframes pulse{from{background-color:white}to{background-color:red}} div{animation:pulse 1s infinite paused}'
+	);
+	const button = document.createElement('button');
+	row.append(button);
+	if (!style.sheet) throw new Error('Missing sheet');
+	const source = vi.spyOn(style.sheet, 'cssRules', 'get');
+	const queries = vi.spyOn(document, 'querySelectorAll');
+	page.apply({ ...fixed, additionalCorrections: true });
+	expect(source).not.toHaveBeenCalled();
+	expect(queries.mock.calls.some(([selector]) => selector.includes('a[href]'))).toBe(false);
+});
+
+it('discovers existing shadow hosts without correction bindings', () => {
+	const { row } = fixture('');
+	const scope = row.attachShadow({ mode: 'open' });
+	const style = document.createElement('style');
+	style.textContent = 'span{background:white}';
+	const span = document.createElement('span');
+	scope.append(style, span);
+	page.apply(palette);
+	expect(fill(span)).toBe('rgb(29, 29, 29)');
+	page.restore();
+	expect(scope.adoptedStyleSheets).toHaveLength(0);
+});
 
 it('tracks stylesheet and open scope changes without starting correction checks', async () => {
 	const { row } = fixture('div{background:white}');
