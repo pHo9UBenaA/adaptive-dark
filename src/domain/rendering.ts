@@ -1,4 +1,4 @@
-import { contrast, meetsContrast, recolor, type RGB, type Tuning } from './palette';
+import { contrast, luminance, meetsContrast, recolor, type RGB, type Tuning } from './palette';
 import type { ColorStrategy } from './settings';
 import { blend, textOpacity } from './theme';
 
@@ -35,6 +35,29 @@ export function sharedColors(tuning: Tuning) {
 		text: recolor(black, 'text', selected, tuning),
 		link: recolor([30, 85, 150], 'text', selected, tuning),
 		border: recolor(black, 'border', selected, tuning),
+	};
+}
+
+export function fixedColors(tuning: Tuning) {
+	const surface = recolor(white, 'surface', black, tuning);
+	const active = blend(white, surface, 0.18);
+	const selected = blend(white, recolor([50, 100, 180], 'surface', black, tuning), 0.07);
+	// A transparent descendant may inherit ink over any of these states.
+	const brightest = luminance(selected) > luminance(active) ? selected : active;
+	return {
+		page: recolor(white, 'page', black, tuning),
+		surface,
+		container: blend(white, surface, 0.025),
+		navigation: blend(white, surface, 0.045),
+		raised: blend(white, surface, 0.065),
+		control: blend(white, surface, 0.085),
+		hover: blend(white, surface, 0.13),
+		active,
+		selected,
+		text: recolor(black, 'text', brightest, tuning),
+		muted: recolor(white, 'text', brightest, tuning),
+		link: recolor([30, 85, 150], 'text', brightest, tuning),
+		border: recolor(black, 'border', brightest, tuning),
 	};
 }
 
