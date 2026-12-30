@@ -4,6 +4,31 @@ import { createSession } from '../../src/application/session';
 import { defaults } from '../../src/domain/palette';
 import { readSettings, sitePattern } from '../../src/domain/settings';
 
+it('starts fresh profiles at fixed without corrections and preserves pre-strategy records', () => {
+	const baseline = { colorStrategy: 'fixed', additionalCorrections: false };
+	expect(readSettings(undefined)).toMatchObject(baseline);
+	expect(readSettings({ mode: 'on' })).toMatchObject({
+		colorStrategy: 'adaptive',
+		additionalCorrections: true,
+	});
+	expect(
+		readSettings({ mode: 'force', colorStrategy: 'invalid', additionalCorrections: 'true' })
+	).toMatchObject(baseline);
+	expect(readSettings({ mode: 'on', colorStrategy: 'palette' })).toMatchObject({
+		...baseline,
+		colorStrategy: 'palette',
+	});
+	expect(readSettings({ mode: 'on', additionalCorrections: true })).toMatchObject({
+		...baseline,
+		additionalCorrections: true,
+	});
+	for (const colorStrategy of ['fixed', 'palette', 'adaptive'])
+		for (const additionalCorrections of [false, true]) {
+			const saved = { ...defaults, mode: 'on', colorStrategy, additionalCorrections };
+			expect(readSettings(saved)).toEqual(saved);
+		}
+});
+
 it('confines permissions to HTTP hosts and clamps stored values', () => {
 	expect(sitePattern('https://Example.org:444/path?q=1')).toBe('https://example.org/*');
 	expect(sitePattern('chrome://settings')).toBeUndefined();
@@ -17,7 +42,14 @@ it('confines permissions to HTTP hosts and clamps stored values', () => {
 			contrast: 101,
 			foo: 1,
 		})
-	).toEqual({ ...defaults, mode: 'system', brightness: 75, contrast: 101 });
+	).toEqual({
+		...defaults,
+		mode: 'system',
+		colorStrategy: 'fixed',
+		additionalCorrections: false,
+		brightness: 75,
+		contrast: 101,
+	});
 });
 
 it('ignores a queued theme refresh after a newer permission check starts', async () => {
@@ -82,5 +114,10 @@ it('discards stale permissions and restores on storage failure', async () => {
 	);
 	expect(page.apply).toHaveBeenCalledTimes(3);
 	expect(page.watchTheme).toHaveBeenCalledTimes(2);
-	expect(readSettings(null)).toEqual({ ...defaults, mode: 'system' });
+	expect(readSettings(null)).toEqual({
+		...defaults,
+		mode: 'system',
+		colorStrategy: 'fixed',
+		additionalCorrections: false,
+	});
 });

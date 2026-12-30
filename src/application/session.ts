@@ -25,7 +25,7 @@ export function createSession(page: Page) {
 				const nativeDark = page.dark();
 				if (shouldApply(granted, settings.mode, systemDark, nativeDark, forcedColors))
 					page.apply(settings);
-				if (settings.mode !== 'force') page.watchTheme(refresh);
+				if (settings.mode !== 'force') page.watchTheme(refresh, settings.colorStrategy);
 			}
 
 			refresh();

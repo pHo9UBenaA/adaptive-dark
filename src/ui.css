@@ -132,6 +132,23 @@ button:hover {
 	border-color: #d5dffb;
 }
 
+.corrections {
+	display: grid;
+	gap: 0.2rem;
+}
+
+#correction-cost {
+	color: #c8cee3;
+	font-size: 0.9em;
+}
+
+.popup fieldset {
+	gap: 0.5rem;
+}
+.popup select {
+	padding-block: 0.35em;
+}
+
 .actions {
 	grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
 }

@@ -25,7 +25,14 @@ test('first run requests no hosts and saved settings survive a browser restart',
 			const page = await optionsPage(context, url);
 			await expect(page.getByRole('heading', { name: 'Adaptive Dark' })).toBeVisible();
 			expect((await worker.evaluate(() => chrome.permissions.getAll())).origins).toEqual([]);
-			const select = page.getByRole('combobox');
+			const select = page.locator('select[name=mode]');
+			const strategy = page.locator('select[name=colorStrategy]');
+			const corrections = page.locator('[name=additionalCorrections]');
+			await expect(strategy).toHaveValue('fixed');
+			await expect(corrections).not.toBeChecked();
+			await expect(page.locator('#correction-cost')).toContainText(/slow down|遅くなる/);
+			await strategy.selectOption('palette');
+			await corrections.check();
 			await expect(select).toHaveValue('system');
 			await select.selectOption('on');
 			await page.getByRole('button', { name: /^(Save|保存)$/ }).click();
@@ -38,7 +45,9 @@ test('first run requests no hosts and saved settings survive a browser restart',
 		try {
 			await reopened.worker.evaluate(() => chrome.runtime.openOptionsPage());
 			const page = await optionsPage(reopened.context, url);
-			await expect(page.getByRole('combobox')).toHaveValue('on');
+			await expect(page.locator('select[name=mode]')).toHaveValue('on');
+			await expect(page.locator('select[name=colorStrategy]')).toHaveValue('palette');
+			await expect(page.locator('[name=additionalCorrections]')).toBeChecked();
 		} finally {
 			await reopened.context.close();
 		}

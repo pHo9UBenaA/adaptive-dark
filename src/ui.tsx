@@ -3,7 +3,14 @@ import { useState } from 'preact/hooks';
 
 import { allSites, globalKey, loadSettings } from './adapters/chrome/settings';
 import { modes } from './domain/access';
-import { ranges, readSettings, sitePattern, sliders, type Settings } from './domain/settings';
+import {
+	colorStrategies,
+	ranges,
+	readSettings,
+	sitePattern,
+	sliders,
+	type Settings,
+} from './domain/settings';
 
 import './ui.css';
 
@@ -73,6 +80,7 @@ function Preferences({ storageKey, initial, allowed, everywhere }: Controls) {
 				<label>
 					{text('mode')}
 					<select
+						name='mode'
 						value={draft.mode}
 						onChange={(event) =>
 							setDraft(readSettings({ ...draft, mode: event.currentTarget.value }))
@@ -81,6 +89,24 @@ function Preferences({ storageKey, initial, allowed, everywhere }: Controls) {
 						{modes.map((mode) => (
 							<option key={mode} value={mode}>
 								{text(mode)}
+							</option>
+						))}
+					</select>
+				</label>
+				<label>
+					{text('colorStrategy')}
+					<select
+						name='colorStrategy'
+						value={draft.colorStrategy}
+						onChange={(event) =>
+							setDraft(
+								readSettings({ ...draft, colorStrategy: event.currentTarget.value })
+							)
+						}
+					>
+						{colorStrategies.map((strategy) => (
+							<option key={strategy} value={strategy}>
+								{text(strategy)}
 							</option>
 						))}
 					</select>
@@ -111,6 +137,24 @@ function Preferences({ storageKey, initial, allowed, everywhere }: Controls) {
 					/>
 					{text('oled')}
 				</label>
+				<div class='corrections'>
+					<label class='check'>
+						<input
+							type='checkbox'
+							name='additionalCorrections'
+							aria-describedby='correction-cost'
+							checked={draft.additionalCorrections}
+							onChange={(event) =>
+								setDraft({
+									...draft,
+									additionalCorrections: event.currentTarget.checked,
+								})
+							}
+						/>
+						{text('additionalCorrections')}
+					</label>
+					<small id='correction-cost'>{text('correctionCost')}</small>
+				</div>
 				<div class='actions'>
 					<button class='save' type='button' onClick={() => void run(save)}>
 						{text('save')}

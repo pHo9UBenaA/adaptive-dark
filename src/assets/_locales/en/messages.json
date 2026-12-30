@@ -18,6 +18,14 @@
 	"unsupported": { "message": "Open a regular web page to choose site settings." },
 	"settings": { "message": "Global settings" },
 	"mode": { "message": "Dark mode" },
+	"colorStrategy": { "message": "Color strategy" },
+	"fixed": { "message": "A · Fixed colors" },
+	"palette": { "message": "B · Fixed colors on site selectors" },
+	"adaptive": { "message": "C · Adapt the site’s colors" },
+	"additionalCorrections": { "message": "Additional color corrections" },
+	"correctionCost": {
+		"message": "Adjusts low-contrast text and bright backgrounds. May slow down page rendering and interactions."
+	},
 	"system": { "message": "Follow system" },
 	"on": { "message": "On for light pages" },
 	"off": { "message": "Off" },

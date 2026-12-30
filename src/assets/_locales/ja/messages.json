@@ -18,6 +18,14 @@
 	"unsupported": { "message": "サイトごとの設定は、通常のウェブページで開いてください。" },
 	"settings": { "message": "全体設定" },
 	"mode": { "message": "ダークモード" },
+	"colorStrategy": { "message": "配色方式" },
+	"fixed": { "message": "A · 固定配色" },
+	"palette": { "message": "B · サイトのCSSに固定配色を適用" },
+	"adaptive": { "message": "C · サイトの色をもとに調整" },
+	"additionalCorrections": { "message": "表示の追加補正" },
+	"correctionCost": {
+		"message": "読みにくい文字や明るいままの背景を補正します。オンにすると、ページの表示や操作が遅くなることがあります。"
+	},
 	"system": { "message": "システム設定に合わせる" },
 	"on": { "message": "明るいページでオン" },
 	"off": { "message": "オフ" },

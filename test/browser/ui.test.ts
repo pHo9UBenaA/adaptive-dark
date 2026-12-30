@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { defaults } from '../../src/domain/palette';
 import '../../src/ui';
 
 const original = location.href;
@@ -97,6 +98,8 @@ it('requests and removes global access independently of form edits', async () =>
 			brightness: 105,
 			oled: true,
 			mode: 'off',
+			colorStrategy: 'adaptive',
+			additionalCorrections: true,
 			warmth: 0,
 			saturation: 100,
 			contrast: 100,
@@ -110,6 +113,48 @@ it('requests and removes global access independently of form edits', async () =>
 	expect(select.value).toBe('on');
 	expect(slider.value).toBe('100');
 });
+
+it.each([undefined, 'https://example.org/'])(
+	'saves the strategy and corrections independently at %s',
+	async (url) => {
+		const { local } = fixture(url);
+		local.get.mockResolvedValueOnce({});
+		show();
+		await status('');
+		const strategy = document.querySelector<HTMLSelectElement>('select[name=colorStrategy]');
+		const corrections = document.querySelector<HTMLInputElement>(
+			'input[name=additionalCorrections]'
+		);
+		if (!strategy || !corrections) throw new Error('Missing palette controls');
+		expect(strategy.value).toBe('fixed');
+		expect(corrections.checked).toBe(false);
+		expect([...strategy.options].map((option) => option.value)).toEqual([
+			'fixed',
+			'palette',
+			'adaptive',
+		]);
+		expect(corrections.getAttribute('aria-describedby')).toBe('correction-cost');
+		expect(document.getElementById('correction-cost')?.textContent).toBe('correctionCost');
+		strategy.value = 'palette';
+		strategy.dispatchEvent(new Event('change', { bubbles: true }));
+		await Promise.resolve();
+		corrections.click();
+		await Promise.resolve();
+		click('save');
+		await status('saved');
+		expect(local.set).toHaveBeenCalledWith({
+			[url ? 'https://example.org/*' : 'appearance']: {
+				...defaults,
+				mode: 'system',
+				colorStrategy: 'palette',
+				additionalCorrections: true,
+			},
+		});
+		click(url ? 'inherit' : 'reset');
+		await vi.waitFor(() => expect(strategy.value).toBe('adaptive'));
+		expect(corrections.checked).toBe(true);
+	}
+);
 
 it('requests only the active host and removes site overrides', async () => {
 	const { origins, openOptionsPage, local, query } = fixture('https://example.org/articles');

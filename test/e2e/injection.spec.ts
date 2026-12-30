@@ -6,15 +6,78 @@ import { test, expect } from '@playwright/test';
 import manifest from '../../src/assets/manifest.json' with { type: 'json' };
 import { extractPackage, startExtension } from './extension';
 
-async function grantedExtension() {
+async function grantedExtension(legacy = true) {
 	// A fixture-only required grant isolates injection from the native Chrome consent dialog.
 	const dir = extractPackage(test.info());
 	await writeFile(
 		join(dir, 'manifest.json'),
 		JSON.stringify({ ...manifest, host_permissions: ['https://granted.test/*'] })
 	);
-	return startExtension(dir);
+	const extension = await startExtension(dir);
+	if (legacy)
+		await extension.worker.evaluate(() =>
+			chrome.storage.local.set({ appearance: { mode: 'system' } })
+		);
+	return extension;
 }
+
+test('switches all six strategies on an injected page and restores global settings', async () => {
+	const { context, worker } = await grantedExtension(false);
+	try {
+		await expect
+			.poll(() => worker.evaluate(() => chrome.scripting.getRegisteredContentScripts()))
+			.toHaveLength(1);
+		const page = await context.newPage();
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.route('https://granted.test/**', (route) =>
+			route.fulfill({
+				contentType: 'text/html',
+				body: '<!doctype html><style>div{background:red;color:black}</style><div>Row</div><span style="background:white">Badge</span>',
+			})
+		);
+		await page.goto('https://granted.test/');
+		const original = await page.locator('div').elementHandle();
+		const options = await context.newPage();
+		await options.goto(new URL('options.html', worker.url()).href);
+		const row = page.locator('div'),
+			badge = page.locator('span');
+		const dark = 'rgb(29, 29, 29)',
+			red = 'rgb(106, 0, 0)',
+			raw = 'rgb(255, 0, 0)';
+		await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(15, 15, 15)');
+		await expect(row).toHaveCSS('background-color', raw);
+		for (const strategy of ['fixed', 'palette', 'adaptive'])
+			for (const enabled of [false, true]) {
+				await options.locator('[name=colorStrategy]').selectOption(strategy);
+				await options.locator('[name=additionalCorrections]').setChecked(enabled);
+				await options.locator('.save').click();
+				await expect(options.getByRole('status')).not.toBeEmpty();
+				await expect(row).toHaveCSS(
+					'background-color',
+					strategy === 'palette' ? dark : strategy === 'fixed' && !enabled ? raw : red
+				);
+				await expect(badge).toHaveCSS(
+					'background-color',
+					enabled ? dark : 'rgb(255, 255, 255)'
+				);
+			}
+		await worker.evaluate(() =>
+			chrome.storage.local.set({
+				'https://granted.test/*': {
+					mode: 'on',
+					colorStrategy: 'fixed',
+					additionalCorrections: false,
+				},
+			})
+		);
+		await expect(row).toHaveCSS('background-color', raw);
+		await worker.evaluate(() => chrome.storage.local.remove('https://granted.test/*'));
+		await expect(row).toHaveCSS('background-color', red);
+		expect(await original.evaluate((node) => node.isConnected)).toBe(true);
+	} finally {
+		await context.close();
+	}
+});
 
 test('lets Chrome update relational colors on interaction and releases them on disable', async () => {
 	const { context, worker } = await grantedExtension();
