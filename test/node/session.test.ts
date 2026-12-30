@@ -106,12 +106,13 @@ it('discards stale permissions and restores on storage failure', async () => {
 	await expect(pending).rejects.toThrow('stale');
 	expect(page.restore).toHaveBeenCalledTimes(4);
 	expect(page.watchTheme).toHaveBeenCalledTimes(2);
-	page.dark.mockReturnValue(true);
+	page.dark.mockClear().mockReturnValue(true);
 	await session.update(
 		() => Promise.resolve({ granted: true, settings: readSettings({ mode: 'force' }) }),
 		false,
 		false
 	);
+	expect(page.dark).not.toHaveBeenCalled();
 	expect(page.apply).toHaveBeenCalledTimes(3);
 	expect(page.watchTheme).toHaveBeenCalledTimes(2);
 	expect(readSettings(null)).toEqual({
