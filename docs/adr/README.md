@@ -22,4 +22,6 @@ The following decisions document the browser probes and the subset implemented i
 
 [0011 · Rendering fast paths](0011-rendering-fast-paths.md) proposes criteria for skipping work, with examples from Hono and Elysia. [0012 · Selector rendering](0012-selector-rendering.md) records the first trial. [0013 · Batched corrections](0013-batched-corrections.md) describes the current renderer, its publication budget and remaining limits.
 
+[0014 · Color strategies](0014-color-strategies.md) separates the choice of base palette from optional corrections during evaluation.
+
 [Browser findings](browser-findings.md) cover cascade, color expressions and DevTools. [Chrome boundary probes](boundary-findings.md) cover extension access, background blending and the packaged baseline. The [validation plan](validation-plan.md) defines performance budgets and conditions for revisiting decisions.
