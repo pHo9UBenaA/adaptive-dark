@@ -142,19 +142,6 @@ export function createCorrections(
 		if (typeof inherited !== 'string' && !plan.accent && plainInline(node))
 			return literal(node, inherited);
 		const style = getComputedStyle(node);
-		if (inherited === 'unknown' && !effect && !style.backgroundColor.startsWith('rgb('))
-			return release(node);
-		if (inline.getPropertyPriority('color') || inline.getPropertyPriority('background-color'))
-			return protect(node);
-		if (style.opacity !== '1' || style.maskImage !== 'none' || style.mixBlendMode !== 'normal')
-			return protect(node, true);
-		if (
-			!effect &&
-			!elevated &&
-			inline.color === 'transparent' &&
-			inline.backgroundColor === 'transparent'
-		)
-			return release(node);
 		exceptional(node, style, inherited);
 	}
 
@@ -201,6 +188,18 @@ export function createCorrections(
 		const fill = style.backgroundColor;
 		const ink = kind === 'opacity' ? style.getPropertyValue(inkProperty) : style.color;
 		const known = plan.backgrounds.has(fill);
+		// A protected image restores its author ink only at publication. A solid
+		// card inside it must start a new inheritance chain in the same batch.
+		if (inherited === 'unknown' && known) {
+			const card = read(fill);
+			if (
+				card?.alpha === 1 &&
+				(style.getPropertyValue(inkProperty) === ink ||
+					style.getPropertyValue(authorInk) === ink)
+			)
+				return bind(node, 'resolved', `color:var(${inkProperty})!important`, card.color);
+			if (!card) return release(node);
+		}
 		if (known && plan.inks.has(ink)) return release(node);
 		const surface = read(fill);
 		const base = typeof inherited === 'string' ? black : inherited;

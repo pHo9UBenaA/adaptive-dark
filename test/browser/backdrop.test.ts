@@ -215,6 +215,27 @@ it('preserves a gradient mask, mixed layers and images used for text clipping', 
 	}
 });
 
+it('restores mapped inherited ink on CSS cards inside an unverified page image', async () => {
+	const style = document.createElement('style');
+	style.textContent =
+		'body{color:#212529;background:#f5f5f5 url(data:,)} section.card{background:white}';
+	const section = document.createElement('section');
+	const label = document.createElement('span');
+	section.append(label);
+	section.className = 'card';
+	document.body.append(style, section);
+	page.apply(defaults);
+	const original = 'rgb(33, 37, 41)';
+	expect(getComputedStyle(document.body).color).toBe(original);
+	expect(getComputedStyle(section).backgroundColor).toBe(dark);
+	expect(getComputedStyle(label).color).not.toBe(original);
+	section.dispatchEvent(new Event('pointerover'));
+	await new Promise(requestAnimationFrame);
+	expect(getComputedStyle(label).color).not.toBe(original);
+	section.className = '';
+	await vi.waitFor(() => expect(getComputedStyle(label).color).toBe(original));
+});
+
 it('keeps the body canvas and text intact while converting independent cards', async () => {
 	document.body.style.cssText = 'background:linear-gradient(white, transparent);color:navy';
 	const wrapper = document.createElement('main');
