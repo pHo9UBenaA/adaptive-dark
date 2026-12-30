@@ -33,6 +33,43 @@ it('shares rules across nodes and skips clean and equivalent publications', () =
 	expect(scope.adoptedStyleSheets).toHaveLength(0);
 });
 
+it('matches the visible palette across every two-row binding transition', () => {
+	const host = document.createElement('div');
+	document.body.append(host);
+	const root = host.attachShadow({ mode: 'open' });
+	const nodes = [document.createElement('div'), document.createElement('div')];
+	root.append(...nodes);
+	const sheet = correctionSheet(root, 'data-test');
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	const colors = ['', 'rgb(255, 0, 0)', 'rgb(0, 0, 255)'];
+	const states = colors.flatMap((left) => colors.map((right) => [left, right]));
+	function apply(state: string[]) {
+		for (const [i, node] of nodes.entries()) {
+			const fill = state[i];
+			if (fill) sheet.bind(node, 'resolved', `background-color:${fill}`);
+			else sheet.release(node);
+		}
+		sheet.publish();
+	}
+	const palette = (state: string[]) => [...new Set(state.filter(Boolean))].sort().join(';');
+	try {
+		for (const from of states)
+			for (const to of states) {
+				apply(from);
+				writes.mockClear();
+				apply(to);
+				const changed = palette(from) !== palette(to);
+				expect(writes.mock.calls.length).toBe(changed && palette(to) ? 1 : 0);
+				expect(nodes.map((node) => getComputedStyle(node).backgroundColor)).toEqual(
+					to.map((fill) => fill || 'rgba(0, 0, 0, 0)')
+				);
+			}
+	} finally {
+		sheet.stop();
+		host.remove();
+	}
+});
+
 it('suspends only sampled markers and reinstates them even on a failed read', () => {
 	const root = document.createElement('div').attachShadow({ mode: 'open' });
 	const sheet = correctionSheet(root, 'data-test');
@@ -59,5 +96,6 @@ it('suspends only sampled markers and reinstates them even on a failed read', ()
 	sheet.sample(nodes, () => expect(nodes.every((node) => !node.dataset.test)).toBe(true));
 	expect(nodes.map((node) => node.dataset.test)).toEqual(before);
 	sheet.stop();
+	for (const node of nodes) expect(sheet.get(node)).toBeUndefined();
 	expect(nodes.every((node) => !node.dataset.test)).toBe(true);
 });
