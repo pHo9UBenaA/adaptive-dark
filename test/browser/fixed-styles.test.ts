@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 import { createPage } from '../../src/adapters/dom/page';
 import { defaults, type RGB } from '../../src/domain/palette';
-import { fixedColors } from '../../src/domain/rendering';
+import { fixedColors, sharedColors } from '../../src/domain/rendering';
 
 const page = createPage(document);
 const colors = fixedColors(defaults);
@@ -108,6 +109,33 @@ it('separates text controls from native pickers and applies text roles', () => {
 	expect(style('[role=link]').color).toBe(rgb(colors.link));
 	expect(fill('mark')).toBe(rgb(colors.link));
 	expect(style('mark').color).toBe(rgb(colors.page));
+});
+
+it('distinguishes hover, active, keyboard focus and persistent selection', async () => {
+	fixture('<button>Open</button><div role="tab" tabindex="0" aria-selected="true">Inbox</div>');
+	page.apply(fixed);
+	const button = element('button');
+	const tab = element('[role=tab]');
+	let active = '';
+	button.addEventListener('mousedown', () => {
+		active = fill('button');
+	});
+	await userEvent.hover(button);
+	expect(fill('button')).toBe(rgb(colors.hover));
+	await userEvent.click(button);
+	expect(active).toBe(rgb(colors.active));
+	await userEvent.tab();
+	expect(tab.matches(':focus-visible')).toBe(true);
+	expect(getComputedStyle(tab).outlineColor).toBe(rgb(colors.link));
+	expect(parseFloat(getComputedStyle(tab).outlineOffset)).toBeGreaterThan(0);
+	await userEvent.hover(tab);
+	expect(fill('[role=tab]')).toBe(rgb(colors.selected));
+});
+
+it('retains the shared link ink for selector mode without an author color', () => {
+	fixture('<a href="#">Example</a>');
+	page.apply({ ...fixed, colorStrategy: 'palette' });
+	expect(style('a').color).toBe(rgb(sharedColors(defaults).link));
 });
 
 it('updates ARIA feedback without another publication or changing layout', () => {
