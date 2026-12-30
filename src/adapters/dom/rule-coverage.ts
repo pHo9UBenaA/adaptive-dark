@@ -1,11 +1,13 @@
 import { colorReader } from './colors';
 import type { Corrections } from './corrections';
+import type { formState } from './form-state';
 
 // Unknown inputs can affect distant elements. Keep both sheets active across slices.
 export function watchCoverage(
 	scope: Document | ShadowRoot,
-	corrections: Corrections,
-	restore: () => void
+	corrections: Pick<Corrections, 'check' | 'sample' | 'publish'>,
+	restore: () => void,
+	watchForms: ReturnType<typeof formState>
 ) {
 	const doc = scope instanceof Document ? scope : scope.ownerDocument;
 	let read = colorReader();
@@ -43,7 +45,7 @@ export function watchCoverage(
 						scan = undefined;
 						break;
 					}
-					if (next.value.isConnected) batch.push(next.value);
+					if (next.value.getRootNode() === scope) batch.push(next.value);
 				}
 				corrections.sample(batch, inspect, true);
 				if (performance.now() >= deadline) break;
@@ -69,20 +71,12 @@ export function watchCoverage(
 		'change',
 	])
 		scope.addEventListener(type, schedule, { capture: true, signal: controller.signal });
-	// Scripted changes to checked/selected need not dispatch a DOM event.
-	let checked = scope.querySelectorAll(':checked');
+	const stopForms = watchForms(scope, schedule);
+	doc.addEventListener('visibilitychange', schedule, { signal: controller.signal });
 	return {
 		schedule,
-		poll() {
-			const next = scope.querySelectorAll(':checked');
-			if (
-				next.length !== checked.length ||
-				Array.from(next).some((node, i) => node !== checked[i])
-			)
-				schedule();
-			checked = next;
-		},
 		stop() {
+			stopForms();
 			controller.abort();
 			cancelAnimationFrame(frame);
 		},

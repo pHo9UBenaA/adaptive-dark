@@ -1,6 +1,7 @@
 import type { Rendering } from '../../ports/page';
 import { colorReader, inferAccent } from './colors';
 import { createCorrections } from './corrections';
+import { formState } from './form-state';
 import { motionPlan } from './motion';
 import { layers } from './overlap';
 import { createPatternReader } from './pattern';
@@ -28,7 +29,8 @@ export function renderRules(
 	patterns = createPatternReader(doc),
 	restore: () => void = stop
 ) {
-	const active = new Map<Scope, { stop: () => void; poll?: () => void; images?: () => void }>();
+	const active = new Map<Scope, { stop: () => void; images?: () => void }>();
+	const watchForms = formState(doc);
 	function stop() {
 		for (const subscription of active.values()) subscription.stop();
 		active.clear();
@@ -232,7 +234,6 @@ export function renderRules(
 		const observer = new MutationObserver(guarded(mutations));
 		active.set(scope, {
 			images: updateImages,
-			poll: () => coverage?.poll(),
 			stop() {
 				observer.disconnect();
 				controller.abort();
@@ -244,7 +245,7 @@ export function renderRules(
 		});
 		tree(scope instanceof Document ? scope.documentElement : scope);
 		const keyframes = updateMotion();
-		if (plan.verify) coverage = watchCoverage(scope, corrections, restore);
+		if (plan.verify) coverage = watchCoverage(scope, corrections, restore, watchForms);
 		corrections.publish(keyframes);
 		const accent = displayedAccent();
 		for (const type of ['animationstart', 'animationend', 'animationcancel'])
@@ -285,9 +286,5 @@ export function renderRules(
 	return {
 		stop,
 		scopes: () => active.keys(),
-		poll() {
-			for (const subscription of active.values()) subscription.poll?.();
-			return false;
-		},
 	};
 }

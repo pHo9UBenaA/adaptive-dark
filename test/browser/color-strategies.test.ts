@@ -59,6 +59,41 @@ it('keeps fixed CSS independent of site CSS, controls and DOM size', async () =>
 	expect(fill(button)).toBe('rgb(255, 255, 255)');
 });
 
+it('tracks silent form state without polling CSS and resumes hidden corrections', async () => {
+	vi.useFakeTimers();
+	const { style, row } = fixture('label{background:white}label:has(:checked){background:red}');
+	const label = document.createElement('label');
+	const input = document.createElement('input');
+	input.type = 'checkbox';
+	label.append(input);
+	row.append(label);
+	if (!style.sheet) throw new Error('No stylesheet');
+	const reads = vi.spyOn(style.sheet, 'cssRules', 'get');
+	const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+	page.apply({ ...fixed, additionalCorrections: true });
+	expect(fill(label)).toBe('rgb(29, 29, 29)');
+	input.checked = true;
+	vi.advanceTimersByTime(500);
+	expect(fill(label)).toBe('rgb(106, 0, 0)');
+	hidden.mockReturnValue(true);
+	document.dispatchEvent(new Event('visibilitychange'));
+	input.checked = false;
+	label.className = 'edited';
+	await Promise.resolve();
+	const scan = vi.spyOn(document, 'querySelectorAll');
+	vi.advanceTimersByTime(500);
+	expect(scan).not.toHaveBeenCalled();
+	hidden.mockReturnValue(false);
+	document.dispatchEvent(new Event('visibilitychange'));
+	vi.advanceTimersByTime(50);
+	expect(fill(label)).toBe('rgb(29, 29, 29)');
+	expect(reads).not.toHaveBeenCalled();
+	page.restore();
+	scan.mockClear();
+	vi.advanceTimersByTime(500);
+	expect(scan).not.toHaveBeenCalled();
+});
+
 it('keeps nested layout containers transparent and readable in fixed mode', () => {
 	const { row } = fixture('main,div{background:white;color:black} h2{color:navy}');
 	const main = document.createElement('main');

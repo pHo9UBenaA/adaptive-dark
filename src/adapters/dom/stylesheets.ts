@@ -50,8 +50,7 @@ export function watchStylesheets(
 	doc: Document,
 	scopes: () => Iterable<Scope>,
 	output: CSSStyleSheet,
-	refresh: () => void,
-	changed?: () => boolean
+	refresh: () => void
 ) {
 	const controller = new AbortController();
 	const options = { signal: controller.signal };
@@ -77,7 +76,7 @@ export function watchStylesheets(
 		while (!frame) {
 			const next = scan.next();
 			if (next.done) {
-				if (cursor !== snapshot.length || changed?.()) invalidate();
+				if (cursor !== snapshot.length) invalidate();
 				cursor = 0;
 				scan = inputs(scopes(), output);
 				break;

@@ -72,9 +72,7 @@ export function createPage(doc: Document): Page {
 			const active = renderRules(doc, sheet, tuning, refresh, attribute, patterns, restore);
 			rendering = active;
 			if (tuning.colorStrategy !== 'fixed')
-				stopSheets = watchStylesheets(doc, active.scopes, sheet, refresh, () =>
-					active.poll()
-				);
+				stopSheets = watchStylesheets(doc, active.scopes, sheet, refresh);
 		} catch (error) {
 			restore();
 			throw error;
