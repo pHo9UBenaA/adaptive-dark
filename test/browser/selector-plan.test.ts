@@ -31,6 +31,22 @@ it('does not schedule readback for definitions without page paint', () => {
 	expect(plan().verify).toBe(false);
 });
 
+it('compiles ordinary rules without the font feature constructor on Chrome 126', () => {
+	vi.stubGlobal('CSSFontFeatureValuesRule', undefined);
+	const row = fixture('article{background:white}');
+	page.apply(defaults);
+	expect(getComputedStyle(row).backgroundColor).toBe('rgb(29, 29, 29)');
+});
+
+it('does not query animation timelines on ordinary insertions with dormant keyframes', async () => {
+	const row = fixture('@keyframes fade{to{color:blue}} article{background:white}');
+	page.apply(defaults);
+	const reads = vi.spyOn(document, 'getAnimations');
+	row.append(document.createElement('span'));
+	await Promise.resolve();
+	expect(reads).not.toHaveBeenCalled();
+});
+
 it('tracks paint animation names but ignores transform-only events', () => {
 	const item = fixture(`@keyframes fade{to{color:blue}}
  @keyframes shift{to{transform:translateX(1px)}}

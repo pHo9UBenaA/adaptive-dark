@@ -170,7 +170,9 @@ export function renderRules(
 				return refresh();
 			corrections.sample([...changed], inspect);
 			for (const group of groups) overlap(group);
-			if (animations.size || plan.animated.size) corrections.stageMotion(updateMotion());
+			// A new consumer announces itself with animationstart. Only active
+			// consumers can lose a shared mapping during a DOM edit.
+			if (animations.size) corrections.stageMotion(updateMotion());
 			if (coverage) coverage.schedule();
 			else corrections.publish();
 		}

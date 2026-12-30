@@ -144,7 +144,8 @@ export function compileRules(
 			}
 			if (
 				rule instanceof CSSFontFaceRule ||
-				rule instanceof CSSFontFeatureValuesRule ||
+				(typeof CSSFontFeatureValuesRule !== 'undefined' &&
+					rule instanceof CSSFontFeatureValuesRule) ||
 				rule instanceof CSSCounterStyleRule ||
 				rule instanceof CSSPageRule ||
 				rule instanceof CSSPropertyRule
