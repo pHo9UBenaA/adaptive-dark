@@ -36,7 +36,7 @@ it('does not schedule readback for definitions without page paint', () => {
  @page {margin:0}
  @property --size {syntax:'<length>';initial-value:2px;inherits:false}
  article{color:black;background:white}`);
-	expect(plan().verify).toBe(false);
+	expect(plan().corrections?.verify).toBe(false);
 });
 
 it('compiles ordinary rules without the font feature constructor on Chrome 126', () => {
@@ -60,7 +60,7 @@ it('tracks paint animation names but ignores transform-only events', () => {
  @keyframes shift{to{transform:translateX(1px)}}
  @keyframes fill{to{background-color:white}}
  @keyframes paper{to{background:url(data:,)}}`);
-	expect(plan().animated).toEqual(new Set(['fade', 'fill', 'paper']));
+	expect(plan().corrections?.animated).toEqual(new Set(['fade', 'fill', 'paper']));
 	page.apply(defaults);
 	const reads = vi.spyOn(document, 'getAnimations');
 	for (const type of ['animationstart', 'animationend', 'animationcancel']) {
@@ -75,7 +75,7 @@ it('tracks paint animation names but ignores transform-only events', () => {
 it.each(['', '!important'])('retains reset order and priority for all:initial%s', (priority) => {
 	const item = fixture(`article{background:red;color:navy}article.reset{all:initial${priority}}`);
 	const result = plan();
-	expect(result.verify).toBe(true);
+	expect(result.corrections?.verify).toBe(true);
 	const output = new CSSStyleSheet();
 	output.replaceSync(result.css);
 	const rule = [...output.cssRules].find(
@@ -103,9 +103,9 @@ it('keeps the document canvas out of a shadow plan', () => {
 		shadow,
 		renderingPolicy({})
 	);
-	expect(result.pageImage).toBe(false);
+	expect(result.corrections?.pageImage).toBe(false);
 	expect(result.css).not.toContain('html');
-	expect(plan().pageImage).toBe(true);
+	expect(plan().corrections?.pageImage).toBe(true);
 });
 
 it('keeps layout-only inline edits out of paint readback and releases obsolete effects', async () => {

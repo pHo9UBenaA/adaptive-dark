@@ -8,7 +8,7 @@ import { layers } from './overlap';
 import { createPatternReader } from './pattern';
 import { rollbackOnError } from './rollback';
 import { watchCoverage } from './rule-coverage';
-import { compileRules, type RulePlan } from './rule-palette';
+import { compileRules, type CorrectionPlan } from './rule-palette';
 import { auxiliarySheet } from './stylesheets';
 
 type Scope = Document | ShadowRoot;
@@ -58,7 +58,7 @@ export function renderRules(
 		sheet.replaceSync(plan.css);
 		scope.adoptedStyleSheets.push(sheet);
 		active.set(scope, { stop: detach });
-		if (policy.corrections) return correct(scope, plan, detach);
+		if (plan.corrections) return correct(scope, plan.corrections, detach);
 		if (!policy.selectors) return;
 
 		// Selector changes are native. Only new scopes and stylesheet edits need JS.
@@ -88,9 +88,9 @@ export function renderRules(
 			},
 		});
 	}
-	function correct(scope: Scope, plan: RulePlan, detach: () => void) {
+	function correct(scope: Scope, plan: CorrectionPlan, detach: () => void) {
 		const animations = new Set<HTMLElement>();
-		const corrections = createCorrections(scope, attribute, plan, tuning, patterns, animations);
+		const corrections = createCorrections(scope, plan, tuning, patterns.read, animations);
 		const controller = new AbortController();
 		const options = { capture: true, signal: controller.signal };
 		let coverage: ReturnType<typeof watchCoverage> | undefined;
@@ -159,7 +159,7 @@ export function renderRules(
 				let rule = '';
 				for (const [pseudo, paint] of boxes) {
 					if (paint !== 'surface') continue;
-					const ink = `color:var(--${attribute}-color,black)!important`;
+					const ink = `color:var(${plan.properties.authorInk},black)!important`;
 					rule += pseudo ? `&${pseudo}{${ink}}` : `${ink};`;
 				}
 				corrections.motion(node, rule);

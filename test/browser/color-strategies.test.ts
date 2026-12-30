@@ -233,6 +233,23 @@ it('keeps variable and literal alpha without emitting correction metadata in bas
 	expect(read(fill(row))).toBeUndefined();
 });
 
+it('keeps adaptive base CSS independent of correction properties and keyframe inspection', () => {
+	const { row, style } = fixture(
+		'@keyframes paint{to{color:red}} div{color:black;background:white} div.alt{color:var(--text);--text:red}'
+	);
+	const keyframes = style.sheet?.cssRules[0];
+	if (!(keyframes instanceof CSSKeyframesRule)) throw new Error('Missing animation');
+	const frames = vi.spyOn(keyframes, 'cssRules', 'get');
+	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+	page.apply(base);
+	expect(frames).not.toHaveBeenCalled();
+	expect(writes.mock.calls[0]?.[0]).not.toContain('data-ad-');
+	const text = getComputedStyle(row).color;
+	expect(text).toBe('rgb(232, 232, 232)');
+	row.className = 'alt';
+	expect(getComputedStyle(row).color).not.toBe(text);
+});
+
 it('does not inspect keyframe definitions or infer accents with fixed corrections', () => {
 	const { style, row } = fixture(
 		'@keyframes pulse{from{background-color:white}to{background-color:red}} div{animation:pulse 1s infinite paused}'

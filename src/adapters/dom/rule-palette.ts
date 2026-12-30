@@ -2,23 +2,25 @@ import { colorTransform, luminance, recolor, type RGB, type Tuning } from '../..
 import { black, white, mapSurface, type RenderingPolicy } from '../../domain/rendering';
 import { colorReader, inferAccent } from './colors';
 import { rgb, sharedPalette } from './shared-palette';
-import { sources } from './stylesheets';
+import { visitCascade } from './styles/cascade';
+import { paintProperties, registrations, type PaintContext } from './styles/properties';
 
 type PaintRole = 'page' | 'surface' | 'text';
-
-function needsBackdrop(style: CSSStyleDeclaration) {
-	return Boolean(
-		(style.backgroundImage && style.backgroundImage !== 'none') ||
-		style.opacity ||
-		style.maskImage ||
-		style.mixBlendMode
-	);
-}
+type DeferredInk = { color: RGB; role: 'text' | 'border' };
+export type CorrectionPlan = PaintContext & {
+	readonly verify: boolean;
+	readonly animated: ReadonlySet<string>;
+	readonly pageImage: boolean;
+};
 
 function relative(value: string, role: PaintRole, tuning: Tuning) {
 	if (role === 'page' && tuning.oled) return 'black';
 	const { level, slope, scale, warm } = colorTransform(role, tuning);
 	return `oklab(from ${value} calc(${level} - l * ${slope}) calc(a * ${scale}) calc(b * ${scale} + ${warm}) / alpha)`;
+}
+
+function important(priority: string) {
+	return priority ? '!important;' : ';';
 }
 
 export function compileRules(
@@ -28,36 +30,34 @@ export function compileRules(
 	attribute: string,
 	scope: Document | ShadowRoot,
 	policy: RenderingPolicy
-) {
+): { css: string; corrections?: CorrectionPlan } {
+	const palette = policy.shared ? sharedPalette(tuning, !policy.selectors) : undefined;
+	if (palette && !policy.selectors && !policy.corrections) return { css: palette.css };
 	const read = colorReader();
-	const { selectors, corrections: extras } = policy;
-	const palette = policy.shared ? sharedPalette(tuning, !selectors) : undefined;
 	const accent = palette ? undefined : inferAccent(doc, read);
 	const canvas = palette?.page ?? mapSurface(white, 'page', tuning, accent);
+	const properties = policy.corrections ? paintProperties(attribute) : undefined;
 	const backgrounds = new Set(['rgba(0, 0, 0, 0)', rgb(canvas), ...(palette?.backgrounds ?? [])]);
 	const inks = new Set<string>(palette?.inks);
+	const animated = new Set<string>();
 	let brightest = canvas;
 	let verify = Boolean(palette);
-	const locked = `--${attribute}-locked`;
-	const animated = new Set<string>();
-	// A later rule may supply the surface without declaring the ink again.
-	// Defer literal text conversion until all possible surfaces are known.
-	const parts: Array<string | { color: RGB; role: 'text' | 'border' }> = [];
+	// Later rules can supply a surface without declaring ink again.
+	const parts: Array<string | DeferredInk> = [];
 
 	function declaration(value: string, role: PaintRole, priority: string, selector = '') {
 		if (!value) return;
-		const property = role === 'text' ? 'color' : 'background-color';
-		const end = priority ? '!important;' : ';';
-		// Preserve the live author pair for labels over images. Ink inherits, fill does not.
-		if (extras) parts.push(`--${attribute}-${property}:${value}${end}`);
+		const text = role === 'text';
+		const property = text ? 'color' : 'background-color';
+		const end = important(priority);
+		if (properties)
+			parts.push(`${text ? properties.authorInk : properties.authorFill}:${value}${end}`);
 		if (value === 'currentcolor' || value === 'transparent') {
-			// Keep the reference live. Canvas would resolve it as black outside the element.
 			verify = true;
 			parts.push(`${property}:${value}${end}`);
 			return;
 		}
 		if (palette) {
-			// Preserve live transparency without using the site's hue or lightness.
 			const feedback =
 				role === 'surface' && /:(?:has|hover|active|checked|focus|target)\b/.test(selector);
 			const color = feedback ? palette.selected : palette[role];
@@ -70,182 +70,123 @@ export function compileRules(
 		}
 		if (/var\(|light-dark\(/i.test(value)) {
 			verify = true;
-			const mappedColor = relative(value, role, tuning);
-			if (role === 'text') parts.push(`--${attribute}-ink:${mappedColor}${end}`);
-			parts.push(`${property}:${mappedColor}${end}`);
-		} else {
-			const source = read(value);
-			if (source?.alpha !== 1) {
-				verify = true;
-				parts.push(`${property}:${value}${end}`);
-				return;
-			}
-			if (role === 'text')
+			const mapped = relative(value, role, tuning);
+			if (text && properties) parts.push(`${properties.inkProperty}:${mapped}${end}`);
+			parts.push(`${property}:${mapped}${end}`);
+			return;
+		}
+		const source = read(value);
+		if (source?.alpha !== 1) {
+			verify = true;
+			parts.push(`${property}:${value}${end}`);
+		} else if (text) {
+			const ink = { color: source.color, role } as const;
+			if (properties)
 				parts.push(
-					`--${attribute}-ink:`,
-					{ color: source.color, role },
+					`${properties.inkProperty}:`,
+					ink,
 					end,
-					`color:var(--${attribute}-ink)${end}`
+					`color:var(${properties.inkProperty})${end}`
 				);
-			else {
-				const surface = mapSurface(source.color, role, tuning, accent);
-				backgrounds.add(rgb(surface));
-				if (luminance(surface) > luminance(brightest)) brightest = surface;
-				parts.push(`background-color:${rgb(surface)}${end}`);
-			}
+			else parts.push('color:', ink, end);
+		} else {
+			const surface = mapSurface(source.color, role, tuning, accent);
+			if (properties) backgrounds.add(rgb(surface));
+			if (luminance(surface) > luminance(brightest)) brightest = surface;
+			parts.push(`background-color:${rgb(surface)}${end}`);
 		}
 	}
 
-	const sheets = new Map(
-		Array.from(selectors ? sources(scope, output) : [], ({ sheet, entries }) => [
-			sheet,
-			entries,
-		])
-	);
-	function collect(entries: CSSRuleList, layered = false) {
-		for (const rule of entries) {
-			// Expand imports in author order without fetching or serializing the URL.
-			if (rule instanceof CSSImportRule) {
-				const layer = rule.layerName;
-				if (!rule.styleSheet || layer === '') {
-					verify = true;
-					continue;
-				}
-				if (layer) parts.push(`@layer ${layer}{`);
-				if (rule.supportsText) parts.push(`@supports (${rule.supportsText}){`);
-				collectSheet(rule.styleSheet, Boolean(layer));
-				if (rule.supportsText) parts.push('}');
-				if (layer) parts.push('}');
-				continue;
-			}
-			// The author already established the order. Anonymous layers cannot be reopened.
-			if (rule instanceof CSSLayerStatementRule) continue;
-			if (rule instanceof CSSLayerBlockRule) {
-				if (!/^[\w.-]+$/.test(rule.name)) {
-					verify = true;
-					continue;
-				}
-				parts.push(`@layer ${rule.name}{`);
-				collect(rule.cssRules, true);
-				parts.push('}');
-				continue;
-			}
-			if (
-				rule instanceof CSSMediaRule ||
-				rule instanceof CSSSupportsRule ||
-				rule instanceof CSSContainerRule
-			) {
-				// Container conditionText includes the optional container name.
-				let group = '@container';
-				if (rule instanceof CSSMediaRule) group = '@media';
-				if (rule instanceof CSSSupportsRule) group = '@supports';
-				parts.push(`${group} ${rule.conditionText}{`);
-				collect(rule.cssRules, layered);
-				parts.push('}');
-				continue;
-			}
-			if (
-				rule instanceof CSSFontFaceRule ||
-				(typeof CSSFontFeatureValuesRule !== 'undefined' &&
-					rule instanceof CSSFontFeatureValuesRule) ||
-				rule instanceof CSSCounterStyleRule ||
-				rule instanceof CSSPageRule ||
-				rule instanceof CSSPropertyRule
-			)
-				continue;
-			if (rule instanceof CSSKeyframesRule) {
-				for (const frame of rule.cssRules) {
-					if (
-						frame instanceof CSSKeyframeRule &&
-						(frame.style.color || frame.style.background || frame.style.backgroundColor)
-					)
-						animated.add(rule.name);
-				}
-				continue;
-			}
-			if (!(rule instanceof CSSStyleRule)) {
-				verify = true;
-				continue;
-			}
-			const { style, selectorText } = rule;
-			// Layered important declarations outrank the unlayered correction sheet.
-			if (
-				layered &&
-				(style.getPropertyPriority('color') ||
-					style.getPropertyPriority('background-color'))
-			) {
-				verify = true;
-				parts.push(`${selectorText}{${locked}:1}`);
-				continue;
-			}
-			if (needsBackdrop(style) && /::?(before|after)\b/.test(selectorText)) continue;
-			verify ||= needsBackdrop(style);
-			const variable = /^var\(--[\w-]+\)$/.test(style.background);
-			const fill = variable ? style.background : style.backgroundColor;
-			const reset = style.getPropertyValue('all');
-			if (
-				!fill &&
-				!style.color &&
-				!style.borderColor &&
-				!style.borderStyle &&
-				!reset &&
-				!rule.cssRules.length
-			)
-				continue;
-			const role = /^(html|body|:root)$/.test(selectorText) ? 'page' : 'surface';
-			parts.push(`${selectorText}{`);
-			if (reset) {
-				verify = true;
-				const end = style.getPropertyPriority('all') ? '!important;' : ';';
-				parts.push(`background-color:${reset}${end}color:${reset}${end}`);
-			}
-			declaration(style.color, 'text', style.getPropertyPriority('color'));
-			declaration(
-				fill,
-				role,
-				style.getPropertyPriority(variable ? 'background' : 'background-color'),
-				selectorText
-			);
-			for (const side of ['top', 'right', 'bottom', 'left']) {
-				const property = `border-${side}-color`;
-				const value = style.getPropertyValue(property);
-				if (!value || value === 'currentcolor') continue;
-				const color = read(value);
-				if (color?.alpha !== 1) continue;
+	function openStyle(rule: CSSStyleRule, layered: boolean) {
+		const { style, selectorText } = rule;
+		// Layered important declarations outrank the unlayered correction sheet.
+		if (
+			layered &&
+			(style.getPropertyPriority('color') || style.getPropertyPriority('background-color'))
+		) {
+			verify = true;
+			if (properties) parts.push(`${selectorText}{${properties.locked}:1}`);
+			return false;
+		}
+		if (
+			(style.backgroundImage && style.backgroundImage !== 'none') ||
+			style.opacity ||
+			style.maskImage ||
+			style.mixBlendMode
+		) {
+			if (/::?(before|after)\b/.test(selectorText)) return false;
+			verify = true;
+		}
+		const variable = /^var\(--[\w-]+\)$/.test(style.background);
+		const fill = variable ? style.background : style.backgroundColor;
+		const reset = style.getPropertyValue('all');
+		if (
+			!fill &&
+			!style.color &&
+			!style.borderColor &&
+			!style.borderStyle &&
+			!reset &&
+			!rule.cssRules.length
+		)
+			return false;
+		parts.push(`${selectorText}{`);
+		if (reset) {
+			verify = true;
+			const end = important(style.getPropertyPriority('all'));
+			parts.push(`background-color:${reset}${end}color:${reset}${end}`);
+		}
+		const role = /^(html|body|:root)$/.test(selectorText) ? 'page' : 'surface';
+		declaration(style.color, 'text', style.getPropertyPriority('color'));
+		declaration(
+			fill,
+			role,
+			style.getPropertyPriority(variable ? 'background' : 'background-color'),
+			selectorText
+		);
+		for (const side of ['top', 'right', 'bottom', 'left']) {
+			const property = `border-${side}-color`;
+			const value = style.getPropertyValue(property);
+			if (!value || value === 'currentcolor') continue;
+			const color = read(value);
+			if (color?.alpha === 1)
 				parts.push(
 					`${property}:`,
 					{ color: color.color, role: 'border' },
-					style.getPropertyPriority(property) ? '!important;' : ';'
+					important(style.getPropertyPriority(property))
 				);
-			}
-			if (rule.cssRules.length) collect(rule.cssRules, layered);
-			parts.push('}');
 		}
+		return true;
 	}
 
-	function collectSheet(sheet: CSSStyleSheet, layered = false) {
-		if (sheet.disabled) return;
-		const entries = sheets.get(sheet);
-		if (!entries) {
-			verify = true;
-			return;
+	function keyframes(rule: CSSKeyframesRule) {
+		for (const frame of rule.cssRules) {
+			if (
+				frame instanceof CSSKeyframeRule &&
+				(frame.style.color || frame.style.background || frame.style.backgroundColor)
+			) {
+				animated.add(rule.name);
+				return;
+			}
 		}
-		const media = sheet.media.mediaText;
-		if (media) parts.push(`@media ${media}{`);
-		collect(entries, layered);
-		if (media) parts.push('}');
 	}
-	for (const sheet of sheets.keys()) if (!sheet.ownerRule) collectSheet(sheet);
+	if (policy.selectors)
+		visitCascade(scope, output, {
+			write: (css) => parts.push(css),
+			style: openStyle,
+			...(properties ? { keyframes } : {}),
+			unresolved() {
+				verify = true;
+			},
+		});
 
 	function ink(color: RGB, role: 'text' | 'border' = 'text') {
 		if (palette) return rgb(palette[role]);
 		const result = rgb(recolor(color, role, brightest, tuning));
-		if (role === 'text') inks.add(result);
+		if (properties && role === 'text') inks.add(result);
 		return result;
 	}
-
 	const pageImage =
-		(!palette || extras) &&
+		(!palette || policy.corrections) &&
 		scope === doc &&
 		getComputedStyle(doc.body).backgroundImage !== 'none';
 	const root =
@@ -256,23 +197,10 @@ export function compileRules(
 		(palette?.css ?? root) +
 		parts
 			.map((part) => (typeof part === 'string' ? part : ink(part.color, part.role)))
-			.join('') +
-		(extras
-			? `@property ${locked}{syntax:'*';inherits:false;initial-value:0}` +
-				`@property --${attribute}-background-color{syntax:'*';inherits:false;initial-value:transparent}` +
-				`@property --${attribute}-ink{syntax:'<color>';inherits:true;initial-value:${ink(black)}}`
-			: '');
+			.join('');
+	if (!properties) return { css };
 	return {
-		css,
-		verify,
-		backgrounds,
-		inks,
-		animated,
-		accent,
-		locked,
-		canvas,
-		pageImage,
+		css: css + registrations(properties, ink(black)),
+		corrections: { properties, verify, backgrounds, inks, animated, accent, canvas, pageImage },
 	};
 }
-
-export type RulePlan = ReturnType<typeof compileRules>;

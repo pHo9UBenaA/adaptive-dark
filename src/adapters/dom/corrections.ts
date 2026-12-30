@@ -12,25 +12,22 @@ import { colorReader, type ColorReader } from './colors';
 import { correctionSheet, plainInline } from './correction-sheet';
 import { createPainter, type Backdrop } from './paint';
 import type { createPatternReader } from './pattern';
-import type { RulePlan } from './rule-palette';
+import type { PaintContext } from './styles/properties';
 
 const excluded = 'img,video,canvas,svg,iframe,object,embed,picture,script,style,link,meta,head';
 
 export function createCorrections(
 	scope: Document | ShadowRoot,
-	attribute: string,
-	plan: RulePlan,
+	plan: PaintContext,
 	tuning: Tuning,
-	patterns: ReturnType<typeof createPatternReader>,
+	readPattern: ReturnType<typeof createPatternReader>['read'],
 	animations: ReadonlySet<HTMLElement>
 ) {
 	const doc = scope instanceof Document ? scope : scope.ownerDocument;
+	const { attribute, inkProperty, authorInk, authorFill, locked } = plan.properties;
 	const output = correctionSheet(scope, attribute);
 	const { bind, release, get } = output;
-	const inkProperty = `--${attribute}-ink`;
-	const authorInk = `--${attribute}-color`;
-	const authorFill = `--${attribute}-background-color`;
-	const paint = createPainter(tuning, plan.accent, patterns.read);
+	const paint = createPainter(tuning, plan.accent, readPattern);
 
 	function backing(node: Element): Backdrop {
 		for (let parent = node.parentElement; parent; parent = parent.parentElement) {
@@ -182,7 +179,7 @@ export function createCorrections(
 			style.mixBlendMode !== 'normal'
 		)
 			return protect(node, true);
-		if (style.getPropertyValue(plan.locked) === '1') return protect(node);
+		if (style.getPropertyValue(locked) === '1') return protect(node);
 		if (style.backgroundImage !== 'none') return exceptional(node, style, inherited);
 		if (kind === 'protected') return inspect(node);
 		const fill = style.backgroundColor;
@@ -239,7 +236,11 @@ export function createCorrections(
 	}
 
 	return {
-		...output,
+		publish: output.publish,
+		stop: output.stop,
+		sample: output.sample,
+		forget: output.forget,
+		stageMotion: output.stageMotion,
 		inspect,
 		protect,
 		check,

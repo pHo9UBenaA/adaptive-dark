@@ -107,15 +107,15 @@ export function correctionSheet(scope: Document | ShadowRoot, attribute: string)
 		bind,
 		release,
 		publish,
-		stageMotion(css: string) {
+		stageMotion: (css: string) => {
 			pendingMotion = css;
 		},
 		sample,
 		get: (node: Element) => (node instanceof HTMLElement ? bindings.get(node) : undefined),
-		forget(root: Element) {
+		forget: (root: Element) => {
 			for (const node of bindings.keys()) if (root.contains(node)) release(node);
 		},
-		stop() {
+		stop: () => {
 			detach();
 			for (const node of bindings.keys()) node.removeAttribute(attribute);
 			bindings.clear();
