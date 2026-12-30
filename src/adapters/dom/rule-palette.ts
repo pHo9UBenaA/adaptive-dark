@@ -1,6 +1,8 @@
 import { colorTransform, luminance, recolor, type RGB, type Tuning } from '../../domain/palette';
 import { blend } from '../../domain/theme';
+import type { Rendering } from '../../ports/page';
 import { colorReader, inferAccent } from './colors';
+import { rgb, sharedPalette } from './shared-palette';
 import { sources } from './stylesheets';
 
 const black: RGB = [0, 0, 0];
@@ -23,19 +25,19 @@ function relative(value: string, role: PaintRole, tuning: Tuning) {
 	return `oklab(from ${value} calc(${level} - l * ${slope}) calc(a * ${scale}) calc(b * ${scale} + ${warm}) / alpha)`;
 }
 
-function rgb(color: RGB) {
-	return `rgb(${color.join(', ')})`;
-}
-
 export function compileRules(
 	doc: Document,
 	output: CSSStyleSheet,
-	tuning: Tuning,
+	tuning: Rendering,
 	attribute: string,
 	scope: Document | ShadowRoot = doc
 ) {
 	const read = colorReader();
-	const accent = inferAccent(doc, read);
+	const fixed = tuning.colorStrategy === 'fixed';
+	const adaptive = (tuning.colorStrategy ?? 'adaptive') === 'adaptive';
+	const extras = tuning.additionalCorrections !== false;
+	const palette = adaptive ? undefined : sharedPalette(tuning, fixed);
+	const accent = adaptive ? inferAccent(doc, read) : undefined;
 	function background(source: RGB, role: 'page' | 'surface') {
 		const mapped = recolor(source, role, black, tuning);
 		if (
@@ -46,11 +48,11 @@ export function compileRules(
 			return mapped;
 		return blend(accent, mapped, (0.03 * tuning.saturation) / 100);
 	}
-	const canvas = background(white, 'page');
-	const backgrounds = new Set(['rgba(0, 0, 0, 0)', rgb(canvas)]);
-	const inks = new Set<string>();
+	const canvas = palette?.page ?? background(white, 'page');
+	const backgrounds = new Set(['rgba(0, 0, 0, 0)', rgb(canvas), ...(palette?.backgrounds ?? [])]);
+	const inks = new Set<string>(palette?.inks);
 	let brightest = canvas;
-	let verify = false;
+	let verify = Boolean(palette);
 	const locked = `--${attribute}-locked`;
 	const animated = new Set<string>();
 	// A later rule may supply the surface without declaring the ink again.
@@ -62,11 +64,21 @@ export function compileRules(
 		const property = role === 'text' ? 'color' : 'background-color';
 		const end = priority ? '!important;' : ';';
 		// Preserve the live author pair for labels over images. Ink inherits, fill does not.
-		parts.push(`--${attribute}-${property}:${value}${end}`);
-		if (value === 'currentcolor') {
+		if (extras) parts.push(`--${attribute}-${property}:${value}${end}`);
+		if (value === 'currentcolor' || value === 'transparent') {
 			// Keep the reference live. Canvas would resolve it as black outside the element.
 			verify = true;
-			parts.push(`${property}:currentcolor${end}`);
+			parts.push(`${property}:${value}${end}`);
+			return;
+		}
+		if (palette) {
+			// Preserve live transparency without using the site's hue or lightness.
+			const color = palette[role];
+			const mapped =
+				/^(?:var|light-dark)\(/i.test(value) || read(value)?.alpha !== 1
+					? `rgb(from ${value} ${color.join(' ')} / alpha)`
+					: rgb(color);
+			parts.push(`${property}:${mapped}${end}`);
 			return;
 		}
 		if (/var\(|light-dark\(/i.test(value)) {
@@ -98,7 +110,7 @@ export function compileRules(
 	}
 
 	const sheets = new Map(
-		Array.from(sources(scope, output), ({ sheet, entries }) => [sheet, entries])
+		Array.from(fixed ? [] : sources(scope, output), ({ sheet, entries }) => [sheet, entries])
 	);
 	function collect(entries: CSSRuleList, layered = false) {
 		for (const rule of entries) {
@@ -235,26 +247,33 @@ export function compileRules(
 	for (const sheet of sheets.keys()) if (!sheet.ownerRule) collectSheet(sheet);
 
 	function ink(color: RGB, role: 'text' | 'border' = 'text') {
+		if (palette) return rgb(palette[role]);
 		const result = rgb(recolor(color, role, brightest, tuning));
 		if (role === 'text') inks.add(result);
 		return result;
 	}
 
-	const pageImage = scope === doc && getComputedStyle(doc.body).backgroundImage !== 'none';
+	const pageImage =
+		(!fixed || extras) &&
+		scope === doc &&
+		getComputedStyle(doc.body).backgroundImage !== 'none';
 	const root =
-		scope === doc
+		scope === doc && !palette
 			? `:where(html){color-scheme:dark;${pageImage ? '' : `background-color:${rgb(canvas)};color:${ink(black)}`}}`
 			: '';
 	const css =
-		root +
+		(palette?.css ?? root) +
 		parts
 			.map((part) => (typeof part === 'string' ? part : ink(part.color, part.role)))
 			.join('') +
-		`@property ${locked}{syntax:'*';inherits:false;initial-value:0}` +
-		`@property --${attribute}-background-color{syntax:'*';inherits:false;initial-value:transparent}` +
-		`@property --${attribute}-ink{syntax:'<color>';inherits:true;initial-value:${ink(black)}}`;
+		(extras
+			? `@property ${locked}{syntax:'*';inherits:false;initial-value:0}` +
+				`@property --${attribute}-background-color{syntax:'*';inherits:false;initial-value:transparent}` +
+				`@property --${attribute}-ink{syntax:'<color>';inherits:true;initial-value:${ink(black)}}`
+			: '');
 	return {
 		css,
+		adaptive,
 		verify,
 		backgrounds,
 		inks,

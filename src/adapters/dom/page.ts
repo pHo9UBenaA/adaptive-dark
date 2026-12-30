@@ -30,9 +30,9 @@ export function createPage(doc: Document): Page {
 	let refreshTheme: (() => void) | undefined;
 	let stopSheets: (() => void) | undefined;
 
-	function watchTheme(refresh: () => void) {
+	function watchTheme(refresh: () => void, strategy: Rendering['colorStrategy'] = 'adaptive') {
 		refreshTheme = refresh;
-		stopSheets ??= watchStylesheets(doc, () => [doc], sheet, refresh);
+		if (strategy !== 'fixed') stopSheets ??= watchStylesheets(doc, () => [doc], sheet, refresh);
 		theme = new MutationObserver((records) => {
 			if (!records.some(mayChangeTheme)) return;
 			cancelAnimationFrame(refreshFrame);
@@ -71,7 +71,10 @@ export function createPage(doc: Document): Page {
 		try {
 			const active = renderRules(doc, sheet, tuning, refresh, attribute, patterns, restore);
 			rendering = active;
-			stopSheets = watchStylesheets(doc, active.scopes, sheet, refresh, () => active.poll());
+			if (tuning.colorStrategy !== 'fixed')
+				stopSheets = watchStylesheets(doc, active.scopes, sheet, refresh, () =>
+					active.poll()
+				);
 		} catch (error) {
 			restore();
 			throw error;

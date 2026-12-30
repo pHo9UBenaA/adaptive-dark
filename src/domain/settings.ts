@@ -1,6 +1,9 @@
 import { modes, type Mode } from './access';
 import { defaults, type Tuning } from './palette';
 
+export const colorStrategies = ['fixed', 'palette', 'adaptive'] as const;
+export type ColorStrategy = (typeof colorStrategies)[number];
+
 export type Settings = Tuning & { readonly mode: Mode };
 
 export const sliders = ['brightness', 'contrast', 'saturation', 'warmth'] as const;

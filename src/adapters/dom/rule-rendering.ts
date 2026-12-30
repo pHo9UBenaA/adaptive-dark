@@ -63,6 +63,7 @@ export function renderRules(
 		scope.adoptedStyleSheets.push(sheet);
 		active.set(scope, { stop: detach });
 		if (tuning.additionalCorrections !== false) return correct(scope, plan, detach);
+		if (tuning.colorStrategy === 'fixed') return;
 
 		// Selector changes are native. Only new scopes and stylesheet edits need JS.
 		function scan(root: Scope | Element) {
@@ -153,7 +154,13 @@ export function renderRules(
 				if (node instanceof HTMLElement) visit(node);
 		}
 		function updateMotion() {
-			const motion = motionPlan(doc, output, tuning, doc.getAnimations());
+			const motion = motionPlan(
+				doc,
+				output,
+				tuning,
+				doc.getAnimations(),
+				tuning.colorStrategy !== 'fixed'
+			);
 			for (const node of animations) corrections.inspect(node);
 			animations.clear();
 			for (const [node, boxes] of motion.targets) {
@@ -173,7 +180,8 @@ export function renderRules(
 			corrections.sample([...images], (node) => corrections.image(node));
 			corrections.publish();
 		}
-		const displayedAccent = () => inferAccent(doc, colorReader())?.join();
+		const displayedAccent = () =>
+			plan.adaptive ? inferAccent(doc, colorReader())?.join() : undefined;
 		function mutations(records: MutationRecord[]) {
 			const inputs = records.filter((record) => record.attributeName !== attribute);
 			if (!inputs.length) return;
@@ -206,7 +214,8 @@ export function renderRules(
 					}
 				}
 			}
-			if (inputs.some(changesControls) && displayedAccent() !== accent) return refresh();
+			if (plan.adaptive && inputs.some(changesControls) && displayedAccent() !== accent)
+				return refresh();
 			if (
 				changed.has(doc.body) &&
 				(getComputedStyle(doc.body).backgroundImage !== 'none') !== plan.pageImage

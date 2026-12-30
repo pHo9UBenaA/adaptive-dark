@@ -54,7 +54,8 @@ export function motionPlan(
 	doc: Document,
 	output: CSSStyleSheet,
 	tuning: Tuning,
-	animations: Animation[]
+	animations: Animation[],
+	mapDefinitions = true
 ) {
 	const targets = new Map<Element, Boxes>();
 	const consumers = new Map<string, { boxes: Boxes; pseudo: string }[]>();
@@ -91,7 +92,7 @@ export function motionPlan(
 		users.push({ boxes, pseudo });
 		consumers.set(name, users);
 	}
-	if (consumers.size) {
+	if (mapDefinitions && consumers.size) {
 		const rules = definitions(doc, output);
 		for (const [name, users] of consumers) {
 			const rule = rules.get(name);
