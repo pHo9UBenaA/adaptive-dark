@@ -78,16 +78,16 @@ export function createPage(doc: Document): Page {
 			else apply(tuning);
 		}
 		try {
-			const active = renderRules(
+			const active = renderRules({
 				doc,
-				sheet,
+				output: sheet,
 				tuning,
 				refresh,
-				attribute,
+				markerPrefix: attribute,
 				patterns,
-				restore,
-				policy
-			);
+				guard,
+				policy,
+			});
 			rendering = active;
 			if (policy.selectors)
 				stopSheets = watchStylesheets(doc, active.scopes, sheet, refresh, guard);

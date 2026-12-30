@@ -244,7 +244,7 @@ export function createCorrections(
 		inspect,
 		protect,
 		check,
-		image(node: HTMLElement) {
+		image: (node: HTMLElement) => {
 			exceptional(node, getComputedStyle(node), backing(node));
 		},
 		motion(node: HTMLElement, rule: string) {

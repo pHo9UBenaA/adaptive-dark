@@ -1,12 +1,13 @@
 import { colorReader } from './colors';
 import type { Corrections } from './corrections';
 import type { formState } from './form-state';
+import type { Guard } from './rollback';
 
 // Unknown inputs can affect distant elements. Keep both sheets active across slices.
 export function watchCoverage(
 	scope: Document | ShadowRoot,
 	corrections: Pick<Corrections, 'check' | 'sample' | 'publish'>,
-	restore: () => void,
+	guard: Guard,
 	watchForms: ReturnType<typeof formState>
 ) {
 	const doc = scope instanceof Document ? scope : scope.ownerDocument;
@@ -25,7 +26,7 @@ export function watchCoverage(
 	let pending = false;
 	let scan: ReturnType<typeof candidates> | undefined;
 
-	function check() {
+	const check = guard(() => {
 		frame = 0;
 		if (doc.hidden) return;
 		if (!scan) {
@@ -36,27 +37,22 @@ export function watchCoverage(
 		const deadline = performance.now() + 2;
 		const batch: HTMLElement[] = [];
 		const inspect = (node: HTMLElement) => corrections.check(node, read);
-		try {
-			while (scan) {
-				batch.length = 0;
-				for (let count = 0; count < 128; count++) {
-					const next = scan.next();
-					if (next.done) {
-						scan = undefined;
-						break;
-					}
-					if (next.value.getRootNode() === scope) batch.push(next.value);
+		while (scan) {
+			batch.length = 0;
+			for (let count = 0; count < 128; count++) {
+				const next = scan.next();
+				if (next.done) {
+					scan = undefined;
+					break;
 				}
-				corrections.sample(batch, inspect, true);
-				if (performance.now() >= deadline) break;
+				if (next.value.getRootNode() === scope) batch.push(next.value);
 			}
-			if (!scan) corrections.publish();
-			if (scan || pending) frame = requestAnimationFrame(check);
-		} catch (error) {
-			restore();
-			throw error;
+			corrections.sample(batch, inspect, true);
+			if (performance.now() >= deadline) break;
 		}
-	}
+		if (!scan) corrections.publish();
+		if (scan || pending) frame = requestAnimationFrame(check);
+	});
 	function schedule() {
 		pending = true;
 		if (!frame && !doc.hidden) frame = requestAnimationFrame(check);
@@ -75,7 +71,7 @@ export function watchCoverage(
 	doc.addEventListener('visibilitychange', schedule, { signal: controller.signal });
 	return {
 		schedule,
-		stop() {
+		stop: () => {
 			stopForms();
 			controller.abort();
 			cancelAnimationFrame(frame);
