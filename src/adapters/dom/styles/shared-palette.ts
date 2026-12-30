@@ -1,5 +1,5 @@
-import type { RGB, Tuning } from '../../domain/palette';
-import { sharedColors } from '../../domain/rendering';
+import type { RGB, Tuning } from '../../../domain/palette';
+import { sharedColors } from '../../../domain/rendering';
 
 export function rgb(color: RGB) {
 	return `rgb(${color.join(', ')})`;

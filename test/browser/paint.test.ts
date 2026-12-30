@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { createPainter } from '../../src/adapters/dom/corrections/paint';
 import { createPage } from '../../src/adapters/dom/page';
-import { createPainter } from '../../src/adapters/dom/paint';
 import { defaults } from '../../src/domain/palette';
 import { black } from '../../src/domain/rendering';
 

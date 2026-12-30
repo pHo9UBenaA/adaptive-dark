@@ -10,9 +10,9 @@ Count writes to extension stylesheets, not Chrome's internal style recalculation
 
 ## Implemented path
 
-[Page rendering](../../src/adapters/dom/page.ts) uses one [selector pipeline](../../src/adapters/dom/rule-rendering.ts) for the document and each discovered open shadow root. The [compiler](../../src/adapters/dom/rule-palette.ts) expands readable imports in place, preserves conditions and nested selectors, reopens supported named layers in author order and leaves font, counter and property registrations alone. Starting a known paint animation triggers a check of its consumers. Dormant definitions alone require no timeline scans on insertion.
+[Page rendering](../../src/adapters/dom/page.ts) uses one [selector pipeline](../../src/adapters/dom/rule-rendering.ts) for the document and each discovered open shadow root. The [compiler](../../src/adapters/dom/styles/compiler.ts) expands readable imports in place, preserves conditions and nested selectors, reopens supported named layers in author order and leaves font, counter and property registrations alone. Starting a known paint animation triggers a check of its consumers. Dormant definitions alone require no timeline scans on insertion.
 
-[Corrections](../../src/adapters/dom/corrections.ts) share one removable screen stylesheet. The input for each exception determines how it can be updated without reading back the extension's own colors:
+[Corrections](../../src/adapters/dom/corrections/inspect.ts) share one removable screen stylesheet. The input for each exception determines how it can be updated without reading back the extension's own colors:
 
 - Read literal inline colors and borders from the author's declaration, not the computed output.
 - Keep the original foreground and a non-inheriting background in separate custom properties for isolated image labels and compositing effects.
@@ -21,7 +21,7 @@ Count writes to extension stylesheets, not Chrome's internal style recalculation
 
 An unreadable stylesheet is not a prerequisite for local readback. A translucent literal, for example, can pass through the compiler unchanged and still need a correction after the browser resolves its backing.
 
-When a plan needs verification, the initial [coverage check](../../src/adapters/dom/rule-coverage.ts) runs synchronously. Later checks compare elapsed time with a 2 ms budget every 128 candidates. A scan can span multiple frames. Inline changes, motion rules and residual corrections from the mutation batch share a [publication](../../src/adapters/dom/correction-sheet.ts) at the end of the scan. The time budget does not bound a single style flush. A new input, such as a decoded image or a resize, can require another correction batch.
+When a plan needs verification, the initial [coverage check](../../src/adapters/dom/observation/coverage.ts) runs synchronously. Later checks compare elapsed time with a 2 ms budget every 128 candidates. A scan can span multiple frames. Inline changes, motion rules and residual corrections from the mutation batch share a [publication](../../src/adapters/dom/corrections/sheet.ts) at the end of the scan. The time budget does not bound a single style flush. A new input, such as a decoded image or a resize, can require another correction batch.
 
 ## Limits
 

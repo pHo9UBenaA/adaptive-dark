@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import { correctionSheet } from '../../src/adapters/dom/correction-sheet';
+import { correctionSheet } from '../../src/adapters/dom/corrections/sheet';
 
 it('shares rules across nodes and skips clean and equivalent publications', () => {
 	const scope = document.createElement('div').attachShadow({ mode: 'open' });

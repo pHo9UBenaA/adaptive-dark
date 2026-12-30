@@ -1,9 +1,9 @@
-import { colorTransform, luminance, recolor, type RGB, type Tuning } from '../../domain/palette';
-import { black, white, mapSurface, type RenderingPolicy } from '../../domain/rendering';
-import { colorReader, inferAccent } from './colors';
+import { colorTransform, luminance, recolor, type RGB, type Tuning } from '../../../domain/palette';
+import { black, white, mapSurface, type RenderingPolicy } from '../../../domain/rendering';
+import { colorReader, inferAccent } from '../colors';
+import { visitCascade } from './cascade';
+import { paintProperties, registrations, type PaintContext } from './properties';
 import { rgb, sharedPalette } from './shared-palette';
-import { visitCascade } from './styles/cascade';
-import { paintProperties, registrations, type PaintContext } from './styles/properties';
 
 type PaintRole = 'page' | 'surface' | 'text';
 type DeferredInk = { color: RGB; role: 'text' | 'border' };

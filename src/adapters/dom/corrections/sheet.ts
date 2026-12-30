@@ -1,5 +1,5 @@
+import { auxiliarySheet } from '../stylesheets';
 import type { Backdrop } from './paint';
-import { auxiliarySheet } from './stylesheets';
 
 type Kind = 'literal' | 'protected' | 'opacity' | 'resolved' | 'exception';
 type Binding = { rule: string; kind: Kind; background?: Backdrop | undefined };

@@ -1,8 +1,8 @@
-import { recolor, type RGB, type Tuning } from '../../domain/palette';
-import { black, white, mapSurface } from '../../domain/rendering';
-import { blend, textOpacity } from '../../domain/theme';
-import { colorReader } from './colors';
-import { lightGradient } from './gradient';
+import { recolor, type RGB, type Tuning } from '../../../domain/palette';
+import { black, white, mapSurface } from '../../../domain/rendering';
+import { blend, textOpacity } from '../../../domain/theme';
+import { colorReader } from '../colors';
+import { lightGradient } from '../gradient';
 
 export type Backdrop = RGB | 'unknown' | 'isolated';
 export type Paint = { background: Backdrop; rule: string };

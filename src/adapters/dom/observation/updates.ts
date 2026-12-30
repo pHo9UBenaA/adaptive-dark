@@ -1,12 +1,12 @@
 import type { Tuning } from '../../../domain/palette';
 import type { RenderingPolicy } from '../../../domain/rendering';
 import { colorReader, inferAccent } from '../colors';
-import { createCorrections } from '../corrections';
-import type { formState } from '../form-state';
+import { createCorrections } from '../corrections/inspect';
 import type { createPatternReader } from '../pattern';
-import { watchCoverage } from '../rule-coverage';
-import type { CorrectionPlan } from '../rule-palette';
+import type { CorrectionPlan } from '../styles/compiler';
 import { watchAnimations } from './animations';
+import { watchCoverage } from './coverage';
+import type { formState } from './form-state';
 import { watchLayers } from './layers';
 import { observeMutations, visitTree, type Scope, type ScopeEvents } from './mutations';
 

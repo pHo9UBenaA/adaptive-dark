@@ -1,7 +1,7 @@
 import type { Tuning } from '../../../domain/palette';
-import type { Corrections } from '../corrections';
+import type { Corrections } from '../corrections/inspect';
 import { motionPlan } from '../motion';
-import type { CorrectionPlan } from '../rule-palette';
+import type { CorrectionPlan } from '../styles/compiler';
 import type { Scope, ScopeEvents } from './mutations';
 
 export function watchAnimations(

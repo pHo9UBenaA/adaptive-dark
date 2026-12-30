@@ -5,14 +5,14 @@ import {
 	recolor,
 	type RGB,
 	type Tuning,
-} from '../../domain/palette';
-import { black, correctedInk } from '../../domain/rendering';
-import { blend, textOpacity } from '../../domain/theme';
-import { colorReader, type ColorReader } from './colors';
-import { correctionSheet, plainInline } from './correction-sheet';
+} from '../../../domain/palette';
+import { black, correctedInk } from '../../../domain/rendering';
+import { blend, textOpacity } from '../../../domain/theme';
+import { colorReader, type ColorReader } from '../colors';
+import type { createPatternReader } from '../pattern';
+import type { PaintContext } from '../styles/properties';
 import { createPainter, type Backdrop } from './paint';
-import type { createPatternReader } from './pattern';
-import type { PaintContext } from './styles/properties';
+import { correctionSheet, plainInline } from './sheet';
 
 const excluded = 'img,video,canvas,svg,iframe,object,embed,picture,script,style,link,meta,head';
 

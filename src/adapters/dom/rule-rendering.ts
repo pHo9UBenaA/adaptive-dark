@@ -1,11 +1,11 @@
 import type { Tuning } from '../../domain/palette';
 import type { RenderingPolicy } from '../../domain/rendering';
-import { formState } from './form-state';
-import { watchCorrections } from './observation/corrections';
+import { formState } from './observation/form-state';
 import { observeMutations, visitTree, type Scope } from './observation/mutations';
+import { watchCorrections } from './observation/updates';
 import type { createPatternReader } from './pattern';
 import type { Guard } from './rollback';
-import { basePalette, compileRules } from './rule-palette';
+import { basePalette, compileRules } from './styles/compiler';
 import { auxiliarySheet } from './stylesheets';
 
 type Activation = {

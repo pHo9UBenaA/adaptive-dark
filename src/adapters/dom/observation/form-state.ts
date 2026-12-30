@@ -1,4 +1,4 @@
-import type { Guard } from './rollback';
+import type { Guard } from '../rollback';
 
 // Setting checked or selected in script need not emit a mutation or change event.
 export function formState(doc: Document, guard: Guard) {

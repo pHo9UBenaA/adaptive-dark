@@ -1,7 +1,7 @@
-import { colorReader } from './colors';
-import type { Corrections } from './corrections';
+import { colorReader } from '../colors';
+import type { Corrections } from '../corrections/inspect';
 import type { formState } from './form-state';
-import type { ScopeEvents } from './observation/mutations';
+import type { ScopeEvents } from './mutations';
 
 // Unknown inputs can affect distant elements. Keep both sheets active across slices.
 export function watchCoverage(

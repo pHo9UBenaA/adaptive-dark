@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { createPage } from '../../src/adapters/dom/page';
-import { basePalette, compileRules } from '../../src/adapters/dom/rule-palette';
+import { basePalette, compileRules } from '../../src/adapters/dom/styles/compiler';
 import { defaults } from '../../src/domain/palette';
 import { renderingPolicy } from '../../src/domain/rendering';
 

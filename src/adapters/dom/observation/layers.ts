@@ -1,4 +1,4 @@
-import type { Corrections } from '../corrections';
+import type { Corrections } from '../corrections/inspect';
 import { layers } from '../overlap';
 import type { Changes, Scope, ScopeEvents } from './mutations';
 
