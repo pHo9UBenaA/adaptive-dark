@@ -1,6 +1,6 @@
 # 0009 · Recheck rendered effects of unreadable stylesheets
 
-Status: Accepted. The [sampler](../../src/adapters/dom/sampling.ts) shares the [0004](0004-update-lifecycle.md) visible-tab stylesheet sweep.
+Status: Historical sampling strategy. [0013](0013-batched-corrections.md) replaces visible rotation with event-driven coverage checks and a check for silent form changes.
 
 ## Evidence
 
@@ -25,4 +25,4 @@ On an Apple M1, use 5,000 sibling rows with explicit black ink and an adopted `d
 
 A second fixture put a blue parent and 1, 10 or 100 nested inline descendants beside 5,000 unrelated rows. Exclude the parent and every descendant on the path, read blue, remove the exclusions and verify white. All 30 iterations per depth passed on both builds. At depth 100 the median / p95 was 0.6 / 0.9 ms on both. These were narrow branches; excluding a common ancestor with many descendants may invalidate much more of the tree.
 
-An `IntersectionObserver` keeps offscreen rows out of the rotation. Each completed sweep can sample up to 12 candidates. The sampler compares ink, background color, image and border colors and restores suspended markers in `finally`. After an expensive batch, it budgets roughly 3 ms/s for source and restoration recalculations based on the last measured read. This estimate is not a hard CPU cap. Checked-state changes on inputs and options bypass the style cooldown. See [idle and response measurements](implementation-results.md#opaque-sheet-sampling). [Browser tests](../../test/browser/stylesheets.test.ts) exercise silent form changes, hidden rows, rotation, removal and read failures. Changing a marker can itself notify page observers or trigger transitions. Bound the work by the [idle budget](validation-plan.md#performance), not a promised refresh interval for every element. Silent offscreen changes and arbitrary unknown selector relationships cannot be detected synchronously by this design.
+The retired sampler used `IntersectionObserver` to rotate through up to 12 visible candidates per sweep. After an expensive batch, it budgeted roughly 3 ms/s for source and restoration recalculations. See [idle and response measurements](implementation-results.md#opaque-sheet-sampling). The current tests cover [silent form changes](../../test/browser/stylesheets.test.ts) and [marker restoration on failure](../../test/browser/correction-sheet.test.ts). Changing a marker can itself notify page observers or trigger transitions. Bound the work by the [idle budget](validation-plan.md#performance), not a promised refresh interval for every element. Silent offscreen changes and arbitrary unknown selector relationships cannot be detected synchronously by this design.

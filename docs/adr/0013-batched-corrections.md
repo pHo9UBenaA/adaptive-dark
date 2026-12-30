@@ -1,6 +1,6 @@
 # 0013 · Publish selector colors once and batch exceptions separately
 
-Status: Accepted target, partially implemented. Revises [0012](0012-selector-rendering.md).
+Status: Implemented. Replaces the renderer selection in [0012](0012-selector-rendering.md) and the rotating sampler in [0009](0009-opaque-sheets.md).
 
 ## Publication budget
 
@@ -10,7 +10,7 @@ Count writes to extension stylesheets, not Chrome's internal style recalculation
 
 ## Implemented path
 
-[Activation](../../src/adapters/dom/rule-rendering.ts) now tries selector rendering regardless of mutation scope. The [compiler](../../src/adapters/dom/rule-palette.ts) preserves container conditions, reopens supported named layers in the author's order and leaves font, counter and property registrations alone. Dormant color keyframes do not disqualify a page. Starting a matching animation triggers reconsideration.
+[Page rendering](../../src/adapters/dom/page.ts) uses one [selector pipeline](../../src/adapters/dom/rule-rendering.ts) for the document and each discovered open shadow root. The [compiler](../../src/adapters/dom/rule-palette.ts) expands readable imports in place, preserves conditions and nested selectors, reopens supported named layers in author order and leaves font, counter and property registrations alone. Starting a known paint animation triggers a check of its consumers. Dormant definitions alone require no timeline scans on insertion.
 
 [Corrections](../../src/adapters/dom/corrections.ts) share one removable screen stylesheet. The input for each exception determines how it can be updated without reading back the extension's own colors:
 
@@ -21,27 +21,29 @@ Count writes to extension stylesheets, not Chrome's internal style recalculation
 
 An unreadable stylesheet is not a prerequisite for local readback. A translucent literal, for example, can pass through the compiler unchanged and still need a correction after the browser resolves its backing.
 
-The initial [coverage check](../../src/adapters/dom/rule-coverage.ts) runs synchronously. Later checks compare elapsed time with a 2 ms budget every 128 candidates and publish a dirty batch before yielding. A scan can span multiple frames. The budget does not bound the cost of a style flush or guarantee a single publication for the entire scan.
+When a plan needs verification, the initial [coverage check](../../src/adapters/dom/rule-coverage.ts) runs synchronously. Later checks compare elapsed time with a 2 ms budget every 128 candidates. A scan can span multiple frames. Inline changes, motion rules and residual corrections from the mutation batch share a [publication](../../src/adapters/dom/correction-sheet.ts) at the end of the scan. The time budget does not bound a single style flush. A new input, such as a decoded image or a resize, can require another correction batch.
 
-## Migration limits
+## Limits
 
-[Page rendering](../../src/adapters/dom/page.ts) still switches the whole document to resolved conversion for unsupported inputs. Examples include some imports, anonymous layers, layered priority conflicts, open shadow roots, active color animations and complex backing groups. A failed verification can therefore cost more than two writes. The resolved renderer batches rule text but still suspends its output and may retry conflicting pairs. Removing that renderer requires preserving actual behavior, including gradients, image decorations and uncertain overlapping labels.
+There is no document-wide conversion fallback or whole-sheet suspension. Unknown images, layered priority conflicts and ambiguous animations can retain author colors. Solid cards inside an image can start their own mapped foreground. An opaque sheet can affect distant nodes, so verification may still read an entire scope. Late corrections can lag a state change, and the base sheet can mask a competing declaration. CSSOM edits and silent checked-state changes rely on the visible-tab sweep. The write budget is per scope and input batch, not per navigation.
 
 ## Evidence
 
-[Browser tests](../../test/browser/rule-rendering.test.ts) check publication counts, live relational and container changes, protection of hidden text, failure cleanup and restoration. A 160-row opaque-sheet case checks that the first slice restores all temporarily removed markers before it yields.
+[Browser tests](../../test/browser/rule-rendering.test.ts) check publication counts, live relational and container changes, protection of hidden text, failure cleanup and restoration. A 160-row opaque-sheet case checks that the first slice restores all temporarily removed markers before it yields. A mixed inline and opaque update previously wrote CSS three times across two slices; it now writes once. [Integration cases](../../test/browser/unified-rendering.test.ts) check that a local exception does not suspend the base sheet or delay unrelated relational updates.
 
 A synthetic Chromium run at `c2074e9` used 49 visible rows, another hidden list, 33 container queries, 13 inactive color animations, 13 property registrations, one inline background and two inline effects. The feature counts informed the fixture; the definitions and states were invented. Across 30 clicks per variant, median / nearest-rank p95 from click timestamp to the second animation frame callback was 32.4 / 32.7 ms disabled, 67.8 / 80.1 ms with the earlier package and 34.4 / 35.0 ms with the candidate. Both toggled rows were checked every time. This is not a measurement of presentation, startup or live mailbox navigation.
 
-A second run at `8053929` used the same synthetic feature counts, two inline effects (opacity and a gradient) and no unreadable sheet. Each action ran 30 times per variant, rotating the variant order each round. Values are median / nearest-rank p95 in milliseconds. The last column summarizes the paired differences, not differences between percentiles.
+After retiring the document renderer, a run at `d176cef` used the same synthetic feature counts, two inline effects (opacity and a gradient) and no unreadable sheet. Each action ran 30 times per variant, rotating the variant order each round. Values are median / nearest-rank p95 in milliseconds. The last column summarizes the paired differences, not differences between percentiles.
 
 | Checkpoint     |    Disabled | Earlier package |   Candidate | Candidate minus disabled |
 | -------------- | ----------: | --------------: | ----------: | -----------------------: |
-| Initial list   | 21.6 / 31.8 |     69.3 / 78.4 | 54.1 / 65.3 |              32.7 / 44.1 |
-| Open detail    | 32.4 / 33.6 |     64.4 / 68.8 | 34.4 / 35.4 |                2.1 / 3.1 |
-| Return to list | 32.0 / 32.5 |     60.8 / 64.4 | 32.1 / 32.8 |                0.0 / 1.2 |
-| Replace page   | 32.0 / 32.3 |     63.3 / 65.2 | 32.3 / 34.2 |                0.4 / 2.3 |
+| Initial list   | 21.4 / 34.0 |     73.4 / 88.5 | 66.6 / 80.7 |              44.4 / 59.3 |
+| Open detail    | 32.5 / 34.5 |     68.9 / 76.2 | 34.6 / 36.9 |                1.8 / 4.4 |
+| Return to list | 32.2 / 33.6 |     62.1 / 67.2 | 32.5 / 33.8 |                0.2 / 2.0 |
+| Replace page   | 32.0 / 33.1 |     65.3 / 69.9 | 32.5 / 34.1 |                0.7 / 1.8 |
 
-The initial checkpoint starts at navigation and ends at the first post-DOMContentLoaded frame callback with 49 rows, a visible list and the expected list, row and inline colors. The other checkpoints start at the click timestamp and end at the second frame callback. Each checks view visibility, expected colors, page index and either 110 detail sections or 49 rows. The fixture changes views synchronously, with no server latency. These checks do not measure pixels presented to the user.
+The initial checkpoint starts at navigation and ends at the first post-DOMContentLoaded frame callback with 49 rows, a visible list and the expected list, row and inline colors. The other checkpoints start at the click timestamp and end at the second frame callback. Each checks view visibility, expected colors, page index and either 110 detail sections or 49 rows. The fixture changes views synchronously, with no server latency. These checks do not measure pixels presented to the user. Startup remains the largest cost. In an earlier run at `8053929`, before the migration was complete, paired startup overhead was 32.7 / 44.1 ms. The two runs were not interleaved, so they do not isolate the cost of the migration.
 
-In a follow-up to the [static survey](0012-selector-rendering.md#evidence-and-acceptance), the selector path stayed active on 4 of 23 comparable pages, up from 2 before checking residual colors on readable sheets. The 108 comparable samples on those four pages had no observed drop from at least 4.5:1 to below 3:1 and no remaining surface above 0.5 relative luminance. The samples excluded complex backdrops. These results do not establish visual parity or eligibility on a signed-in application.
+The hybrid implementation selected this path on 4 of 23 comparable pages in the [static survey](0012-selector-rendering.md#evidence-and-acceptance). After removing the fallback, the first survey found six cases of dark inherited text on dark cards inside an image-backed page. [Restoring mapped ink on independent cards](../../test/browser/backdrop.test.ts) fixed those cases.
+
+At `d176cef`, 23 of 25 public HTML/CSS pages had comparable text samples. Of 692 comparable samples, 599 initially met 4.5:1. None of those dropped below 3:1, and none of the 692 had a remaining surface above 0.5 relative luminance. This excludes complex backdrops and 21 samples with a transparent background chain ending at a dark browser canvas. The earlier survey incorrectly assumed a white canvas for those samples. These thresholds do not establish full contrast compliance or visual parity on a signed-in application.
