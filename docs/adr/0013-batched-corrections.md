@@ -12,7 +12,9 @@ Count writes to extension stylesheets, not Chrome's internal style recalculation
 
 [Page rendering](../../src/adapters/dom/page.ts) uses one [selector pipeline](../../src/adapters/dom/rule-rendering.ts) for the document and each discovered open shadow root. The [compiler](../../src/adapters/dom/styles/compiler.ts) expands readable imports in place, preserves conditions and nested selectors, reopens supported named layers in author order and leaves font, counter and property registrations alone. Starting a known paint animation triggers a check of its consumers. Dormant definitions alone require no timeline scans on insertion.
 
-[Corrections](../../src/adapters/dom/corrections/inspect.ts) share one removable screen stylesheet. The input for each exception determines how it can be updated without reading back the extension's own colors:
+The [rendering policy](../../src/domain/rendering.ts) selects the base operations and whether to run corrections. Capture the document palette before publishing the first sheet: reading controls again for a new shadow root would sample our own colors. Each root owns its markers, animation targets and subscriptions. Moving an element between roots must not let its old observer remove its new marker.
+
+[Corrections](../../src/adapters/dom/corrections/inspect.ts) share one removable screen stylesheet per root. The input for each exception determines how it can be updated without reading back the extension's own colors:
 
 - Read literal inline colors and borders from the author's declaration, not the computed output.
 - Keep the original foreground and a non-inheriting background in separate custom properties for isolated image labels and compositing effects.
@@ -25,7 +27,7 @@ When a plan needs verification, the initial [coverage check](../../src/adapters/
 
 ## Limits
 
-There is no document-wide conversion fallback or whole-sheet suspension. Unknown images, layered priority conflicts and ambiguous animations can retain author colors. Solid cards inside an image can start their own mapped foreground. An opaque sheet can affect distant nodes, so verification may still read an entire scope. Late corrections can lag a state change, and the base sheet can mask a competing declaration. CSSOM edits and silent checked-state changes rely on the visible-tab sweep. The write budget is per scope and input batch, not per navigation.
+There is no document-wide conversion fallback or whole-sheet suspension. Unknown images, layered priority conflicts and ambiguous animations can retain author colors. Solid cards inside an image can start their own mapped foreground. An opaque sheet can affect distant nodes, so verification may still read an entire scope. Late corrections can lag a state change, and the base sheet can mask a competing declaration. CSSOM edits rely on a visible-tab sweep in selector modes. Verified roots share a separate [form state check](../../src/adapters/dom/observation/form-state.ts) every 400 ms while visible. This lets fixed colors with corrections follow scripted changes to `:checked` without reading stylesheets. The write budget is per scope and input batch, not per navigation.
 
 ## Evidence
 
