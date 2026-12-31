@@ -54,8 +54,8 @@ it('tints neutrals from repeated action colors without tinting OLED black', () =
 		expect(page.dark()).toBe(true);
 		root.style.removeProperty('color-scheme');
 		page.apply(defaults);
-		expect(getComputedStyle(root).backgroundColor).toBe('rgb(16, 18, 22)');
-		expect(getComputedStyle(card).backgroundColor).toBe('rgba(29, 31, 35, 0.5)');
+		expect(getComputedStyle(root).backgroundColor).toBe('rgb(24, 26, 34)');
+		expect(getComputedStyle(card).backgroundColor).toBe('rgba(35, 40, 53, 0.5)');
 		page.apply({ ...defaults, oled: true });
 		expect(getComputedStyle(root).backgroundColor).toBe('rgb(0, 0, 0)');
 	} finally {
@@ -74,7 +74,7 @@ it('uses native wide gamut conversion and separates elevated surfaces from cards
 	document.body.append(card, modal);
 	try {
 		page.apply(defaults);
-		expect(getComputedStyle(card).backgroundColor).toBe('rgb(29, 29, 29)');
+		expect(getComputedStyle(card).backgroundColor).toBe('rgb(35, 38, 47)');
 		expect(getComputedStyle(card).color).not.toContain('color(');
 		expect(getComputedStyle(modal).backgroundColor).not.toBe(
 			getComputedStyle(card).backgroundColor

@@ -27,8 +27,8 @@ afterEach(() => {
 it('bounds every channel of the mapped stops independently of the current frame', () => {
 	const active = setup(pulse.replace('white', 'rgb(255,255,255)'));
 	const plan = motionPlan(document, new CSSStyleSheet(), defaults, [active]);
-	expect(plan.targets.get(article)?.get('')).toEqual([106, 29, 29]);
-	expect(plan.css).toContain('background-color:rgb(106 0 0)');
+	expect(plan.targets.get(article)?.get('')).toEqual([117, 38, 47]);
+	expect(plan.css).toContain('background-color:rgb(117 0 0)');
 });
 
 it('does not promote conditional sheets or context-dependent colors to unconditional keyframes', () => {
@@ -95,13 +95,13 @@ it('keeps the same CSS timeline and restores the latest author edit', () => {
 	const active = setup();
 	expect(fill()).toBe('rgb(255, 128, 128)');
 	page.apply(defaults);
-	expect(fill()).toBe('rgb(68, 15, 15)');
+	expect(fill()).toBe('rgb(76, 19, 24)');
 	expect(article.getAnimations()[0]).toBe(active);
 	expect(active.currentTime).toBe(500);
 	active.currentTime = 1000;
-	expect(fill()).toBe('rgb(106, 0, 0)');
+	expect(fill()).toBe('rgb(117, 0, 0)');
 	active.currentTime = 1500;
-	expect(fill()).toBe('rgb(68, 15, 15)');
+	expect(fill()).toBe('rgb(76, 19, 24)');
 	const rule = style.sheet?.cssRules[0];
 	if (!(rule instanceof CSSKeyframesRule)) throw new Error('Expected pulse');
 	const last = rule.findRule('100%');
@@ -115,13 +115,13 @@ it('keeps the same CSS timeline and restores the latest author edit', () => {
 it('does not bind a sampled animation frame as a static residual color', async () => {
 	const active = setup(pulse, '.unused{color:var(--ink)}');
 	page.apply(defaults);
-	expect(fill()).toBe('rgb(68, 15, 15)');
+	expect(fill()).toBe('rgb(76, 19, 24)');
 	active.currentTime = 1000;
 	article.dispatchEvent(new Event('pointerover'));
 	await new Promise(requestAnimationFrame);
-	expect(fill()).toBe('rgb(106, 0, 0)');
+	expect(fill()).toBe('rgb(117, 0, 0)');
 	active.currentTime = 0;
-	expect(fill()).toBe('rgb(29, 29, 29)');
+	expect(fill()).toBe('rgb(35, 38, 47)');
 });
 
 it('keeps generated content and multiple consumers on the same mapped name', () => {
@@ -130,8 +130,8 @@ it('keeps generated content and multiple consumers on the same mapped name', () 
 	document.body.append(aside);
 	for (const a of document.getAnimations()) a.currentTime = 1000;
 	page.apply(defaults);
-	expect(getComputedStyle(article, '::before').backgroundColor).toBe('rgb(106, 0, 0)');
-	expect(getComputedStyle(aside).backgroundColor).toBe('rgb(106, 0, 0)');
+	expect(getComputedStyle(article, '::before').backgroundColor).toBe('rgb(117, 0, 0)');
+	expect(getComputedStyle(aside).backgroundColor).toBe('rgb(117, 0, 0)');
 });
 
 it.each([
@@ -157,7 +157,7 @@ it('keeps host and pseudo mappings independent when one name cannot be rewritten
 	);
 	for (const a of document.getAnimations()) a.currentTime = 500;
 	page.apply(defaults);
-	expect(fill()).toBe('rgb(68, 15, 15)');
+	expect(fill()).toBe('rgb(76, 19, 24)');
 	const badge = getComputedStyle(article, '::before');
 	expect(badge.backgroundColor).toBe('rgba(255, 0, 0, 0.5)');
 	expect(badge.color).toBe('rgb(0, 0, 0)');
@@ -221,7 +221,7 @@ it('withdraws a shared mapping if a new consumer blends the same name with an im
 	await vi.waitFor(() => expect(fill()).toBe('rgb(255, 128, 128)'));
 	expect(getComputedStyle(article).color).toBe('rgb(0, 0, 0)');
 	mixed.remove();
-	await vi.waitFor(() => expect(fill()).toBe('rgb(68, 15, 15)'));
+	await vi.waitFor(() => expect(fill()).toBe('rgb(76, 19, 24)'));
 	expect(getComputedStyle(article).color).toBe(mapped);
 	expect(active.currentTime).toBe(500);
 });
@@ -229,7 +229,7 @@ it('withdraws a shared mapping if a new consumer blends the same name with an im
 it('keeps a delayed animation readable before its first active frame', () => {
 	setup(pulse, 'article{animation-delay:10s;background-color:white}');
 	page.apply(defaults);
-	expect(fill()).toBe('rgb(29, 29, 29)');
+	expect(fill()).toBe('rgb(35, 38, 47)');
 	expect(getComputedStyle(article).color).toBe('rgb(232, 232, 232)');
 });
 
@@ -242,7 +242,7 @@ it('handles an animation that starts and ends without any DOM mutations', async 
 	active.currentTime = 500;
 	active.pause();
 	article.dispatchEvent(new AnimationEvent('animationstart'));
-	await vi.waitFor(() => expect(fill()).toBe('rgb(68, 15, 15)'));
+	await vi.waitFor(() => expect(fill()).toBe('rgb(76, 19, 24)'));
 	active.cancel();
 	article.dispatchEvent(new AnimationEvent('animationcancel'));
 	await vi.waitFor(() => expect(fill()).toBe(staticColor));
@@ -252,5 +252,5 @@ it('withdraws animation output on cancellation', async () => {
 	setup();
 	page.apply(defaults);
 	article.style.cssText = 'animation:none;background:white';
-	await vi.waitFor(() => expect(fill()).toBe('rgb(29, 29, 29)'));
+	await vi.waitFor(() => expect(fill()).toBe('rgb(35, 38, 47)'));
 });

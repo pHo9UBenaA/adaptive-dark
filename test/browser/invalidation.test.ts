@@ -70,9 +70,9 @@ it('bounds conversion passes across 50 insertion batches with a document-wide :h
 			await Promise.resolve();
 		}
 		vi.advanceTimersByTime(20);
-		expect(getComputedStyle(list).backgroundColor).toBe('rgb(106, 0, 0)');
+		expect(getComputedStyle(list).backgroundColor).toBe('rgb(117, 0, 0)');
 		for (const row of list.querySelectorAll('div'))
-			expect(getComputedStyle(row).backgroundColor).toBe('rgb(29, 29, 29)');
+			expect(getComputedStyle(row).backgroundColor).toBe('rgb(35, 38, 47)');
 		expect(passes.mock.calls.length).toBeLessThanOrEqual(2);
 	} finally {
 		style.remove();
@@ -109,7 +109,7 @@ it.each([false, true])(
 			});
 			checkpoint.observe(list);
 		});
-		expect(color).toBe('rgb(29, 29, 29)');
+		expect(color).toBe('rgb(35, 38, 47)');
 		expect(reads).not.toHaveBeenCalledWith(first);
 		await new Promise(requestAnimationFrame);
 		expect(passes.mock.calls.length).toBeLessThanOrEqual(shadow ? 1 : 0);
@@ -139,13 +139,13 @@ it.each(['first-child', 'last-child'])('recolors the former %s on insertion', as
 	style.textContent = `button{background:white}button:${position}{background:red}`;
 	document.body.append(style);
 	const { button, list } = fixture();
-	expect(getComputedStyle(button).backgroundColor).toBe('rgb(106, 0, 0)');
+	expect(getComputedStyle(button).backgroundColor).toBe('rgb(117, 0, 0)');
 	const added = document.createElement('button');
 	if (position === 'first-child') list.prepend(added);
 	else list.append(added);
 	await Promise.resolve();
-	expect(getComputedStyle(button).backgroundColor).toBe('rgb(29, 29, 29)');
-	expect(getComputedStyle(added).backgroundColor).toBe('rgb(106, 0, 0)');
+	expect(getComputedStyle(button).backgroundColor).toBe('rgb(35, 38, 47)');
+	expect(getComputedStyle(added).backgroundColor).toBe('rgb(117, 0, 0)');
 });
 
 it.each([
@@ -228,10 +228,10 @@ it('updates existing rows as soon as a style node is inserted or edited', async 
 	document.head.append(style);
 	try {
 		await Promise.resolve();
-		expect(getComputedStyle(sibling).backgroundColor).toBe('rgb(29, 29, 29)');
+		expect(getComputedStyle(sibling).backgroundColor).toBe('rgb(35, 38, 47)');
 		style.textContent = 'article{background:red}';
 		await Promise.resolve();
-		expect(getComputedStyle(sibling).backgroundColor).toBe('rgb(106, 0, 0)');
+		expect(getComputedStyle(sibling).backgroundColor).toBe('rgb(117, 0, 0)');
 	} finally {
 		style.remove();
 	}

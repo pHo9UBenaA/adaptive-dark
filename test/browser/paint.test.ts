@@ -24,7 +24,7 @@ it('emits only visible generated boxes with their own paint', () => {
 	expect(rule()).not.toContain('color-scheme');
 	style.textContent = `article::before{content:none;background:white}article::after{content:'badge';background:red}`;
 	expect(rule()).not.toContain('::before');
-	expect(rule()).toContain('&::after{background-color:rgb(106 0 0');
+	expect(rule()).toContain('&::after{background-color:rgb(117 0 0');
 	row.style.opacity = '0.5';
 	expect(rule()).not.toContain('::after');
 });
@@ -35,7 +35,7 @@ it('bounds light gradient contrast by the brightest channel of each transformed 
 	document.body.append(row);
 	row.style.backgroundImage = 'linear-gradient(white, rgb(160,160,160))';
 	const result = paint(row, black);
-	expect(result.background).toEqual([39, 39, 39]);
+	expect(result.background).toEqual([45, 48, 58]);
 	row.style.backgroundBlendMode = 'screen';
 	expect(paint(row, black).background).toBe('unknown');
 });
@@ -58,7 +58,7 @@ it('shares plain rows, not their elevated or bordered variants', () => {
 	expect(paint(row, black).rule).not.toBe(bordered.rule);
 	row.style.border = 'none';
 	document.body.style.backgroundColor = 'white';
-	expect(paint(document.body, black).background).toEqual([15, 15, 15]);
+	expect(paint(document.body, black).background).toEqual([23, 24, 28]);
 });
 
 it('tints only neutral surfaces and composites against the actual parent', () => {
@@ -71,8 +71,8 @@ it('tints only neutral surfaces and composites against the actual parent', () =>
 	row.style.backgroundColor = 'rgb(255,244,255)';
 	expect(paint(row, black)).not.toEqual(plain(row, black));
 	row.style.backgroundColor = 'rgba(255,255,255,.5)';
-	expect(plain(row, black).background).toEqual([15, 15, 15]);
-	expect(plain(row, [101, 101, 101]).background).toEqual([65, 65, 65]);
+	expect(plain(row, black).background).toEqual([18, 19, 24]);
+	expect(plain(row, [101, 101, 101]).background).toEqual([68, 70, 74]);
 });
 
 it('leaves media, metadata and their descendants free of extension attributes', () => {
@@ -133,7 +133,7 @@ it('withdraws a losing pair without disabling independently painted descendants'
 	expect(getComputedStyle(label).color).toBe('rgb(0, 0, 0)');
 	expect(getComputedStyle(aside).color).toBe('rgb(0, 0, 128)');
 	expect(getComputedStyle(aside).backgroundColor).toBe('rgb(255, 255, 255)');
-	expect(getComputedStyle(child).backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(child).backgroundColor).toBe('rgb(35, 38, 47)');
 });
 
 it('publishes distinct inline paints together and skips unchanged batches', async () => {

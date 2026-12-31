@@ -55,7 +55,7 @@ test('only follows an active same-origin iframe chain across navigation and sett
 		await mode('fixed', false);
 		await page.goto(origin);
 		const lesson = page.frameLocator('#lesson');
-		const dark = 'rgb(15, 15, 15)';
+		const dark = 'rgb(23, 24, 28)';
 		const white = 'rgb(255, 255, 255)';
 		const body = lesson.locator('body');
 		const child = lesson.frameLocator('iframe').locator('body');
@@ -138,7 +138,7 @@ test('keeps fixed role feedback distinct across pointer and keyboard input', asy
 		const disabled = page.getByRole('button', { name: 'Disabled' });
 		const background = (target: typeof inbox) =>
 			target.evaluate((node) => getComputedStyle(node).backgroundColor);
-		await expect(inbox).toHaveCSS('background-color', 'rgb(48, 48, 48)');
+		await expect(inbox).toHaveCSS('background-color', 'rgb(54, 56, 65)');
 		const normal = await background(inbox);
 		const pressed = await background(selected);
 		const inactive = await background(disabled);
@@ -186,10 +186,10 @@ test('switches all six strategies on an injected page and restores global settin
 		await options.goto(new URL('options.html', worker.url()).href);
 		const row = page.locator('div'),
 			badge = page.locator('span');
-		const dark = 'rgb(29, 29, 29)',
-			red = 'rgb(106, 0, 0)',
+		const dark = 'rgb(35, 38, 47)',
+			red = 'rgb(117, 0, 0)',
 			transparent = 'rgba(0, 0, 0, 0)';
-		await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(15, 15, 15)');
+		await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(23, 24, 28)');
 		await expect(row).toHaveCSS('background-color', transparent);
 		for (const strategy of ['fixed', 'palette', 'adaptive'])
 			for (const enabled of [false, true]) {
@@ -249,20 +249,20 @@ test('lets Chrome update relational colors on interaction and releases them on d
 		);
 		await page.goto('https://granted.test/list');
 		const article = page.locator('article');
-		await expect(article).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await expect(article).toHaveCSS('background-color', 'rgb(35, 38, 47)');
 		await page.locator('button').hover();
-		await expect(article).toHaveCSS('background-color', 'rgb(106, 0, 0)');
+		await expect(article).toHaveCSS('background-color', 'rgb(117, 0, 0)');
 		await page.mouse.move(500, 500);
-		await expect(article).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await expect(article).toHaveCSS('background-color', 'rgb(35, 38, 47)');
 		const immediate = await article.evaluate((node) => {
 			node.setAttribute('aria-current', 'true');
 			return getComputedStyle(node).backgroundColor;
 		});
-		expect(immediate).toBe('rgb(106, 0, 0)');
+		expect(immediate).toBe('rgb(117, 0, 0)');
 		const footer = page.locator('footer');
-		await expect(footer).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await expect(footer).toHaveCSS('background-color', 'rgb(35, 38, 47)');
 		await article.evaluate((node) => node.toggleAttribute('open', true));
-		await expect(footer).toHaveCSS('background-color', 'rgb(106, 0, 0)');
+		await expect(footer).toHaveCSS('background-color', 'rgb(117, 0, 0)');
 		await worker.evaluate(() => chrome.storage.local.set({ appearance: { mode: 'off' } }));
 		await expect(article).toHaveCSS('background-color', 'rgb(255, 0, 0)');
 	} finally {
@@ -307,7 +307,7 @@ test('renders before deferred scripts finish, preserves motion and tracks opaque
 		});
 		await page.goto('https://granted.test/', { waitUntil: 'commit' });
 		const article = page.locator('article');
-		await expect(article).toHaveCSS('background-color', 'rgb(68, 15, 15)');
+		await expect(article).toHaveCSS('background-color', 'rgb(76, 19, 24)');
 		expect(
 			await page.evaluate(() =>
 				performance
@@ -322,7 +322,7 @@ test('renders before deferred scripts finish, preserves motion and tracks opaque
 		deferred.resolve();
 		await page.waitForLoadState();
 		const backing = page.locator('div');
-		await expect(backing).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await expect(backing).toHaveCSS('background-color', 'rgb(35, 38, 47)');
 		await expect(page.locator('span')).toHaveCSS('color', 'rgb(232, 232, 232)');
 		await backing.evaluate((node) => {
 			node.style.width = '50%';
@@ -342,11 +342,11 @@ test('renders before deferred scripts finish, preserves motion and tracks opaque
 				}
 			})
 		).toBe('SecurityError');
-		await expect(article).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await expect(article).toHaveCSS('background-color', 'rgb(35, 38, 47)');
 		await page.locator('input').evaluate((input) => {
 			if (input instanceof HTMLInputElement) input.checked = true;
 		});
-		await expect(article).toHaveCSS('background-color', 'rgb(106, 0, 0)');
+		await expect(article).toHaveCSS('background-color', 'rgb(117, 0, 0)');
 		await page.emulateMedia({ colorScheme: 'light' });
 		await expect(article).toHaveCSS('background-color', 'rgb(255, 0, 0)');
 	} finally {
@@ -395,7 +395,7 @@ test('automatically darkens a CSS-only texture and restores the original pixels'
 		await page.emulateMedia({ colorScheme: 'dark' });
 		await expect(page.locator('body')).toHaveCSS('background-blend-mode', 'multiply');
 		await expect(page.locator('main')).not.toHaveCSS('color', 'rgb(0, 0, 0)');
-		await expect(page.locator('article')).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await expect(page.locator('article')).toHaveCSS('background-color', 'rgb(35, 38, 47)');
 		expect((await gutter()).equals(before)).toBe(false);
 		await page.evaluate(() => document.body.classList.add('route-change'));
 		await expect(page.locator('body')).toHaveCSS('background-blend-mode', 'multiply');
@@ -435,18 +435,18 @@ test('preserves an unknown page tile across CSSOM edits, print and deactivation'
 		await page.emulateMedia({ colorScheme: 'dark' });
 		await page.goto('https://granted.test/');
 		const article = page.locator('article');
-		await expect(article).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await expect(article).toHaveCSS('background-color', 'rgb(35, 38, 47)');
 		await expect(page.locator('main')).toHaveCSS('color', 'rgb(0, 0, 128)');
 		await page.evaluate(() => {
 			const rule = document.styleSheets[0]?.cssRules[1];
 			if (!(rule instanceof CSSStyleRule)) throw new Error('Article rule missing');
 			rule.style.backgroundColor = 'red';
 		});
-		await expect(article).toHaveCSS('background-color', 'rgb(106, 0, 0)', { timeout: 1000 });
+		await expect(article).toHaveCSS('background-color', 'rgb(117, 0, 0)', { timeout: 1000 });
 		await page.emulateMedia({ media: 'print' });
 		await expect(article).toHaveCSS('background-color', 'rgb(255, 0, 0)');
 		await page.emulateMedia({ media: 'screen', colorScheme: 'dark' });
-		await expect(article).toHaveCSS('background-color', 'rgb(106, 0, 0)');
+		await expect(article).toHaveCSS('background-color', 'rgb(117, 0, 0)');
 		await worker.evaluate(() => chrome.storage.local.set({ appearance: { mode: 'off' } }));
 		await expect(article).toHaveCSS('background-color', 'rgb(255, 0, 0)');
 		expect(requests).toBe(1);
@@ -485,7 +485,7 @@ test('follows OS changes and restores the page without losing site edits', async
 		await expect(article).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 		expect((await article.screenshot()).equals(original)).toBe(true);
 		await page.emulateMedia({ media: 'screen', colorScheme: 'dark' });
-		await expect(article).toHaveCSS('background-color', 'rgb(29, 29, 29)');
+		await expect(article).toHaveCSS('background-color', 'rgb(35, 38, 47)');
 		if (process.env.STRESS === 'true') {
 			await page.evaluate(() => {
 				const fragment = document.createDocumentFragment();

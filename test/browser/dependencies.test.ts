@@ -6,8 +6,8 @@ import { transitionTargets } from '../../src/adapters/dom/transitions';
 import { defaults } from '../../src/domain/palette';
 
 const page = createPage(document);
-const dark = 'rgb(29, 29, 29)';
-const red = 'rgb(106, 0, 0)';
+const dark = 'rgb(35, 38, 47)';
+const red = 'rgb(117, 0, 0)';
 
 function fixture(css: string) {
 	const style = document.createElement('style');

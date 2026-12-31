@@ -21,8 +21,8 @@ export type CorrectionPlan = PaintContext & {
 
 function relative(value: string, role: PaintRole, tuning: Tuning) {
 	if (role === 'page' && tuning.oled) return 'black';
-	const { level, slope, scale, warm } = colorTransform(role, tuning);
-	return `oklab(from ${value} calc(${level} - l * ${slope}) calc(a * ${scale}) calc(b * ${scale} + ${warm}) / alpha)`;
+	const { level, slope, scale, offsetA, offsetB } = colorTransform(role, tuning);
+	return `oklab(from ${value} calc(${level} - l * ${slope}) calc(a * ${scale} + ${offsetA}) calc(b * ${scale} + ${offsetB}) / alpha)`;
 }
 
 function important(priority: string) {

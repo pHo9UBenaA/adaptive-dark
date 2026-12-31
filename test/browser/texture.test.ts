@@ -39,15 +39,15 @@ it.each([false, true])(
 			page.apply({ ...defaults, colorStrategy: 'fixed', additionalCorrections });
 			const body = getComputedStyle(document.body);
 			expect(blend()).toBe('multiply');
-			expect(body.backgroundColor).toBe('rgb(15, 15, 15)');
+			expect(body.backgroundColor).toBe('rgb(23, 24, 28)');
 			expect(body.color).toBe('rgb(232, 232, 232)');
 			root.style.background = 'url(/photo.jpg) center / cover no-repeat';
 			root.style.backgroundBlendMode = 'screen';
 			document.body.style.background = 'url(/new.png)';
 			await new Promise(requestAnimationFrame);
 			expect(getComputedStyle(root).backgroundBlendMode).toBe('multiply');
-			expect(getComputedStyle(root).backgroundColor).toBe('rgb(15, 15, 15)');
-			expect(body.backgroundColor).toBe('rgb(15, 15, 15)');
+			expect(getComputedStyle(root).backgroundColor).toBe('rgb(23, 24, 28)');
+			expect(body.backgroundColor).toBe('rgb(23, 24, 28)');
 			expect(body.backgroundImage).toContain('/new.png');
 			expect(request).not.toHaveBeenCalled();
 			page.restore();
@@ -67,7 +67,7 @@ it('keeps fixed image blending on the root without disabling protection inside t
 	document.body.append(card);
 	try {
 		page.apply({ ...defaults, colorStrategy: 'fixed', additionalCorrections: true });
-		expect(getComputedStyle(root).backgroundColor).toBe('rgb(15, 15, 15)');
+		expect(getComputedStyle(root).backgroundColor).toBe('rgb(23, 24, 28)');
 		expect(getComputedStyle(root).color).toBe('rgb(232, 232, 232)');
 		expect(getComputedStyle(card).backgroundBlendMode).toBe('normal');
 		expect(getComputedStyle(card).backgroundColor).toBe('rgba(0, 0, 0, 0)');
@@ -89,7 +89,7 @@ it('only blends verified palette textures with corrections enabled', async () =>
 		expect(request).not.toHaveBeenCalled();
 		page.apply({ ...palette, additionalCorrections: true });
 		await vi.waitFor(() => expect(blend()).toBe('multiply'));
-		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(23, 24, 28)');
 		expect(getComputedStyle(document.documentElement).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 		document.body.style.background = 'url(/photo.jpg) center / cover no-repeat';
 		page.apply(palette);
@@ -272,7 +272,7 @@ it('converts the surface behind thin edge strips, not banners, sprites or center
 		header.style.background = 'white url(/strip.png) repeat-x';
 		page.apply(defaults);
 		await vi.waitFor(() =>
-			expect(getComputedStyle(header).backgroundColor).toBe('rgb(29, 29, 29)')
+			expect(getComputedStyle(header).backgroundColor).toBe('rgb(35, 38, 47)')
 		);
 		expect(getComputedStyle(header).backgroundImage).toContain('/strip.png');
 		expect(getComputedStyle(header).backgroundBlendMode).toBe('normal');
@@ -301,7 +301,7 @@ it('bounds analysis across distinct URLs and keeps a horizontal GIF separator in
 			header.style.background = `white url(/stripe-${i}.gif) bottom repeat-x`;
 			page.apply(defaults);
 			await vi.waitFor(() =>
-				expect(getComputedStyle(header).backgroundColor).toBe('rgb(29, 29, 29)')
+				expect(getComputedStyle(header).backgroundColor).toBe('rgb(35, 38, 47)')
 			);
 		}
 		header.style.background = 'white url(/ninth.gif) repeat-x';

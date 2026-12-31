@@ -75,7 +75,7 @@ it('rechecks only the resized pair without churning observers on other layers', 
 	// Only layout changes on the pair itself; neither layer has a mutation.
 	container.style.width = '50px';
 	await vi.waitFor(() =>
-		expect(getComputedStyle(backing).backgroundColor).toBe('rgb(29, 29, 29)')
+		expect(getComputedStyle(backing).backgroundColor).toBe('rgb(35, 38, 47)')
 	);
 	expect(getComputedStyle(label).color).toBe('rgb(232, 232, 232)');
 	expect(observe).toHaveBeenCalledTimes(4);
@@ -103,7 +103,7 @@ it('rechecks a pointer-transparent backing when its coverage changes and restore
 	const { backing, label } = overlap('pointer-events:none');
 	const pair = () => [getComputedStyle(backing).backgroundColor, getComputedStyle(label).color];
 	const original = ['rgb(255, 255, 255)', 'rgb(0, 0, 0)'];
-	const dark = ['rgb(29, 29, 29)', 'rgb(232, 232, 232)'];
+	const dark = ['rgb(35, 38, 47)', 'rgb(232, 232, 232)'];
 	expect(pair()).toEqual(dark);
 	backing.style.width = '50%';
 	await vi.waitFor(() => expect(pair()).toEqual(original));

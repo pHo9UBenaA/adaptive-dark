@@ -4,8 +4,8 @@ import { createPage } from '../../src/adapters/dom/page';
 import { defaults } from '../../src/domain/palette';
 
 const page = createPage(document);
-const dark = 'rgb(29, 29, 29)';
-const red = 'rgb(106, 0, 0)';
+const dark = 'rgb(35, 38, 47)';
+const red = 'rgb(117, 0, 0)';
 
 afterEach(() => {
 	page.restore();
@@ -72,7 +72,7 @@ it('releases CSS gradient corrections when a state selector removes the image', 
 	row.className = 'paper';
 	document.body.append(style, row);
 	page.apply(defaults);
-	expect(getComputedStyle(row).backgroundImage).toContain('rgb(29, 29, 29)');
+	expect(getComputedStyle(row).backgroundImage).toContain('rgb(35, 38, 47)');
 	row.className = '';
 	await Promise.resolve();
 	await new Promise(requestAnimationFrame);
@@ -159,7 +159,7 @@ it('keeps the document and an open shadow independently responsive', async () =>
 	const aside = document.createElement('aside');
 	shadow.append(style.cloneNode(true), extra, local, aside);
 	page.apply(defaults);
-	expect(getComputedStyle(aside).backgroundColor).toBe('rgba(29, 29, 29, 0.9)');
+	expect(getComputedStyle(aside).backgroundColor).toBe('rgba(35, 38, 47, 0.9)');
 	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
 	for (const item of [row, local]) {
 		expect(getComputedStyle(item).backgroundColor).toBe(dark);

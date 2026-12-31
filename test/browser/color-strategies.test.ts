@@ -35,6 +35,23 @@ it('does not recolor an opaque palette variable a second time during correction'
 	expect(read(fill(row))?.color).toEqual(read(fill(literal))?.color);
 });
 
+it.each(['fixed', 'palette', 'adaptive'] as const)(
+	'uses the Astro Docs canvas and panel colors with %s rendering',
+	(colorStrategy) => {
+		fixture('body {background:white} main {background:var(--panel);--panel:white}');
+		const panel = document.createElement('main');
+		document.body.append(panel);
+		for (const additionalCorrections of [false, true]) {
+			page.apply({ ...defaults, colorStrategy, additionalCorrections });
+			const read = colorReader();
+			expect(read(fill(document.body))?.color).toEqual([23, 24, 28]);
+			expect(read(fill(panel))?.color).toEqual([35, 38, 47]);
+			page.restore();
+			expect(fill(panel)).toBe('rgb(255, 255, 255)');
+		}
+	}
+);
+
 it('keeps fixed CSS independent of site CSS, controls and DOM size', async () => {
 	vi.useFakeTimers();
 	const { row, style, badge } = fixture('button{background:white;color:black}');
@@ -58,7 +75,7 @@ it('keeps fixed CSS independent of site CSS, controls and DOM size', async () =>
 	expect(reads).not.toHaveBeenCalled();
 	expect(writes).toHaveBeenCalledOnce();
 	expect(refresh).not.toHaveBeenCalled();
-	expect(fill(document.body)).toBe('rgb(15, 15, 15)');
+	expect(fill(document.body)).toBe('rgb(23, 24, 28)');
 	expect(fill(row)).toBe('rgba(0, 0, 0, 0)');
 	expect(fill(badge)).toBe('rgb(255, 255, 255)');
 	const normal = fill(button);
@@ -82,10 +99,10 @@ it('tracks silent form state without polling CSS and resumes hidden corrections'
 	const reads = vi.spyOn(style.sheet, 'cssRules', 'get');
 	const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
 	page.apply({ ...fixed, additionalCorrections: true });
-	expect(fill(label)).toBe('rgb(29, 29, 29)');
+	expect(fill(label)).toBe('rgb(35, 38, 47)');
 	input.checked = true;
 	vi.advanceTimersByTime(500);
-	expect(fill(label)).toBe('rgb(106, 0, 0)');
+	expect(fill(label)).toBe('rgb(117, 0, 0)');
 	hidden.mockReturnValue(true);
 	document.dispatchEvent(new Event('visibilitychange'));
 	input.checked = false;
@@ -97,7 +114,7 @@ it('tracks silent form state without polling CSS and resumes hidden corrections'
 	hidden.mockReturnValue(false);
 	document.dispatchEvent(new Event('visibilitychange'));
 	vi.advanceTimersByTime(50);
-	expect(fill(label)).toBe('rgb(29, 29, 29)');
+	expect(fill(label)).toBe('rgb(35, 38, 47)');
 	expect(reads).not.toHaveBeenCalled();
 	page.restore();
 	scan.mockClear();
@@ -206,7 +223,7 @@ it('keeps nested layout containers transparent and readable in fixed mode', () =
 	main.append(row);
 	document.body.append(main);
 	page.apply(fixed);
-	expect(fill(main)).toBe('rgb(29, 29, 29)');
+	expect(fill(main)).toBe('rgb(35, 38, 47)');
 	expect(fill(row)).toBe('rgba(0, 0, 0, 0)');
 	expect(getComputedStyle(label).color).toBe('rgb(232, 232, 232)');
 	row.setAttribute('aria-selected', 'true');
@@ -235,11 +252,11 @@ it('maps readable selector paints to a common palette without accent inference',
 	page.apply(palette);
 	expect(reads).not.toHaveBeenCalledWith(button);
 	const style = getComputedStyle(row);
-	expect(style.backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(style.backgroundColor).toBe('rgb(35, 38, 47)');
 	expect(style.color).toBe('rgb(232, 232, 232)');
 	expect(style.borderLeftColor).not.toBe('rgb(255, 0, 0)');
 	row.className = 'alt';
-	expect(fill(row)).toBe('rgb(29, 29, 29)');
+	expect(fill(row)).toBe('rgb(35, 38, 47)');
 	expect(style.color).toBe('rgb(232, 232, 232)');
 	row.className = 'clear';
 	expect(fill(row)).toBe('rgba(0, 0, 0, 0)');
@@ -251,7 +268,7 @@ it.each([fixed, palette, { ...base, colorStrategy: 'adaptive' } as const])(
 	async (settings) => {
 		const { badge, row } = fixture('div{background:white}');
 		page.apply({ ...settings, additionalCorrections: true });
-		expect(fill(badge)).toBe('rgb(29, 29, 29)');
+		expect(fill(badge)).toBe('rgb(35, 38, 47)');
 		row.dispatchEvent(new Event('pointerover'));
 		page.apply(settings);
 		await new Promise(requestAnimationFrame);
@@ -272,8 +289,8 @@ it.each([fixed, palette])(
 		row.append(button, article, dialog, link);
 		page.apply(settings);
 		expect(getComputedStyle(document.documentElement).colorScheme).toBe('dark');
-		expect(fill(article)).toBe(settings === fixed ? 'rgb(35, 35, 35)' : 'rgba(0, 0, 0, 0)');
-		expect(fill(button) === 'rgb(29, 29, 29)').toBe(settings === palette);
+		expect(fill(article)).toBe(settings === fixed ? 'rgb(41, 43, 52)' : 'rgba(0, 0, 0, 0)');
+		expect(fill(button) === 'rgb(35, 38, 47)').toBe(settings === palette);
 		expect(fill(dialog)).not.toBe(fill(button));
 		const color = getComputedStyle(link).color;
 		expect(color).not.toBe('rgb(0, 0, 255)');
@@ -304,7 +321,7 @@ it('keeps variable and literal alpha without emitting correction metadata in bas
 	expect(css).not.toContain('data-ad-');
 	const read = colorReader();
 	expect(read(getComputedStyle(row).color)?.alpha).toBeCloseTo(0.5, 2);
-	expect(read(fill(row))?.color).toEqual([29, 29, 29]);
+	expect(read(fill(row))?.color).toEqual([35, 38, 47]);
 	row.className = 'clear';
 	expect(read(fill(row))).toBeUndefined();
 });
@@ -348,7 +365,7 @@ it('discovers existing shadow hosts without correction bindings', () => {
 	const span = document.createElement('span');
 	scope.append(style, span);
 	page.apply(palette);
-	expect(fill(span)).toBe('rgb(29, 29, 29)');
+	expect(fill(span)).toBe('rgb(35, 38, 47)');
 	page.restore();
 	expect(scope.adoptedStyleSheets).toHaveLength(0);
 });
@@ -360,27 +377,27 @@ it('tracks stylesheet and open scope changes without starting correction checks'
 	style.textContent = 'div{background:red}';
 	document.body.append(style);
 	await Promise.resolve();
-	expect(fill(row)).toBe('rgb(106, 0, 0)');
+	expect(fill(row)).toBe('rgb(117, 0, 0)');
 	const host = document.createElement('aside');
 	const shadow = host.attachShadow({ mode: 'open' });
 	const inner = document.createElement('div');
 	shadow.append(style.cloneNode(true), inner);
 	row.append(host, 'label');
 	await Promise.resolve();
-	expect(fill(inner)).toBe('rgb(106, 0, 0)');
+	expect(fill(inner)).toBe('rgb(117, 0, 0)');
 	host.remove();
 	await Promise.resolve();
 	expect(shadow.adoptedStyleSheets).toHaveLength(0);
 	style.remove();
 	await Promise.resolve();
-	expect(fill(row)).toBe('rgb(29, 29, 29)');
+	expect(fill(row)).toBe('rgb(35, 38, 47)');
 });
 
 it('leaves no correction work running after switching to base rules alone', async () => {
 	vi.useFakeTimers();
 	const { row, badge, style } = fixture('div{background:red}.unused{color:var(--ink)}');
 	page.apply(defaults);
-	expect(fill(badge)).toBe('rgb(29, 29, 29)');
+	expect(fill(badge)).toBe('rgb(35, 38, 47)');
 	row.dispatchEvent(new Event('pointerover'));
 	const reads = vi.spyOn(window, 'getComputedStyle');
 	const animations = vi.spyOn(document, 'getAnimations');
@@ -395,10 +412,10 @@ it('leaves no correction work running after switching to base rules alone', asyn
 	expect(writes).toHaveBeenCalledOnce();
 	expect(badge.getAttributeNames()).toEqual(['style']);
 	expect(fill(badge)).toBe('rgb(255, 255, 255)');
-	expect(fill(row)).toBe('rgb(106, 0, 0)');
+	expect(fill(row)).toBe('rgb(117, 0, 0)');
 	style.textContent = 'div{background:white}';
 	await Promise.resolve();
-	expect(fill(row)).toBe('rgb(29, 29, 29)');
+	expect(fill(row)).toBe('rgb(35, 38, 47)');
 	page.restore();
 	expect(document.adoptedStyleSheets).toHaveLength(0);
 });

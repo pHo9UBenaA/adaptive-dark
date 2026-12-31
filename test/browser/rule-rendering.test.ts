@@ -7,8 +7,8 @@ import { blend } from '../../src/domain/theme';
 
 const page = createPage(document);
 const white = 'rgb(255, 255, 255)';
-const dark = 'rgb(29, 29, 29)';
-const red = 'rgb(106, 0, 0)';
+const dark = 'rgb(35, 38, 47)';
+const red = 'rgb(117, 0, 0)';
 const listRules = `
 	article { background: white; color: black }
 	main:has([aria-current]) article:nth-child(2) { background: red }
@@ -39,7 +39,7 @@ it('lets Chrome restyle current and future matches without a conversion pass', a
 	const read = window.getComputedStyle;
 	const initial = read(middle).color;
 	expect(read(document.documentElement).colorScheme).toBe('dark');
-	expect(read(document.documentElement).backgroundColor).toBe('rgb(15, 15, 15)');
+	expect(read(document.documentElement).backgroundColor).toBe('rgb(23, 24, 28)');
 	expect(read(middle).backgroundColor).toBe(dark);
 	expect(initial).toBe('rgb(232, 232, 232)');
 	const reads = vi.spyOn(window, 'getComputedStyle');
@@ -118,7 +118,7 @@ it('keeps priority, screen conditions and page colors through stylesheet edits',
 		@supports (display:unsupported) {article {background:blue!important}}
 		main {width:100%} article:first-child {background:red!important}`);
 	first.setAttribute('aria-current', 'true');
-	expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+	expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(23, 24, 28)');
 	expect(getComputedStyle(middle).backgroundColor).toBe(dark);
 	expect(middle.getAttributeNames()).toEqual([]);
 	expect(getComputedStyle(first).backgroundColor).toBe(red);
@@ -199,13 +199,13 @@ it('distinguishes the inline canvas from surfaces and prunes only detached bindi
 		first.style.backgroundColor = 'red';
 		main.append(icon);
 		await Promise.resolve();
-		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(23, 24, 28)');
 		expect(getComputedStyle(first).backgroundColor).toBe(red);
 		expect(icon.getAttributeNames()).toEqual([]);
 		first.remove();
 		await Promise.resolve();
 		expect(first.getAttributeNames()).toEqual(['style']);
-		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(23, 24, 28)');
 		page.restore();
 		expect(
 			document.body.getAttributeNames().filter((name) => name.startsWith('data-ad-'))
@@ -417,7 +417,7 @@ it.each([
 	const { first } = list();
 	first.setAttribute(attribute, value);
 	await Promise.resolve();
-	expect(getComputedStyle(first).backgroundColor).toBe('rgb(43, 43, 43)');
+	expect(getComputedStyle(first).backgroundColor).toBe('rgb(48, 51, 59)');
 });
 
 function withOpaque(css: string) {
@@ -671,7 +671,7 @@ it('localizes an unmatched translucent surface on a fully readable page', async 
 	const { first, middle } = list(`${listRules}
 		article:first-child {background-color:rgba(255,0,0,.5)}
 		article:first-child.flat {background:white}`);
-	expect(getComputedStyle(first).backgroundColor).toBe('rgba(106, 0, 0, 0.5)');
+	expect(getComputedStyle(first).backgroundColor).toBe('rgba(117, 0, 0, 0.5)');
 	first.toggleAttribute('aria-current');
 	expect(getComputedStyle(middle).backgroundColor).toBe(red);
 	first.className = 'flat';
@@ -716,7 +716,7 @@ it('keeps the canvas and corrections separate with only unreadable definitions',
 	const writes = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
 	page.apply(defaults);
 	expect(writes).toHaveBeenCalledTimes(2);
-	expect(getComputedStyle(document.documentElement).backgroundColor).toBe('rgb(15, 15, 15)');
+	expect(getComputedStyle(document.documentElement).backgroundColor).toBe('rgb(23, 24, 28)');
 	expect(getComputedStyle(panel).backgroundColor).toBe(dark);
 	expect(getComputedStyle(panel).color).toBe('rgb(232, 232, 232)');
 	page.restore();
@@ -728,7 +728,7 @@ it('corrects an opaque body color, preserving other adopted sheets', () => {
 	document.adoptedStyleSheets.push(other);
 	try {
 		withOpaque('body {background:white}');
-		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(23, 24, 28)');
 		page.restore();
 		expect(document.adoptedStyleSheets).toEqual([other]);
 	} finally {
@@ -832,10 +832,10 @@ it.each(['background', 'background-color'])(
 		.unused {background-image:linear-gradient(white,red);opacity:.5;border:1px solid white}`);
 		const read = colorReader();
 		const colors = () => read(getComputedStyle(first).backgroundColor)?.color;
-		expect(colors()).toEqual([29, 29, 29]);
+		expect(colors()).toEqual([35, 38, 47]);
 		first.className = 'hot';
-		expect(colors()).toEqual([106, 0, 0]);
-		expect(read(getComputedStyle(middle).backgroundColor)?.color).toEqual([29, 29, 29]);
+		expect(colors()).toEqual([117, 0, 0]);
+		expect(read(getComputedStyle(middle).backgroundColor)?.color).toEqual([35, 38, 47]);
 		const tuning = { ...defaults, brightness: 110, warmth: 15, saturation: 80, contrast: 105 };
 		page.apply(tuning);
 		expect(colors()).toEqual(recolor([255, 0, 0], 'surface', [0, 0, 0], tuning));
@@ -855,7 +855,7 @@ it.each([
 	'background:rgb(255 0 0 / .5)',
 ])('uses the resolved input for %s', (declarations) => {
 	const { first } = list(`${listRules}@media screen {article {${declarations}}}`);
-	const expected = declarations.includes('.5') ? 'rgba(106, 0, 0, 0.5)' : red;
+	const expected = declarations.includes('.5') ? 'rgba(117, 0, 0, 0.5)' : red;
 	expect(getComputedStyle(first).backgroundColor).toBe(expected);
 });
 
@@ -866,10 +866,10 @@ it('tints neutral surfaces but preserves OLED black and colors at the chroma bou
 		`button{background:red}article{background:white} article:nth-child(2){background:rgb(255,243,255)}`
 	);
 	const root = document.documentElement;
-	expect(getComputedStyle(root).backgroundColor).toBe('rgb(22, 15, 15)');
+	expect(getComputedStyle(root).backgroundColor).toBe('rgb(30, 23, 27)');
 	page.apply({ ...defaults, oled: true });
 	expect(getComputedStyle(root).backgroundColor).toBe('rgb(0, 0, 0)');
-	expect(getComputedStyle(first).backgroundColor).toBe('rgb(36, 28, 28)');
+	expect(getComputedStyle(first).backgroundColor).toBe('rgb(42, 37, 46)');
 	expect(colorReader()(getComputedStyle(middle).backgroundColor)?.color).toEqual(
 		recolor([255, 243, 255], 'surface', [0, 0, 0], defaults)
 	);
@@ -882,7 +882,7 @@ it('keeps currentColor live and respects each border side and priority', () => {
 	article:first-child{border-color:currentColor!important}
 	main{border:1px solid red}`);
 	const style = getComputedStyle(middle);
-	const border = recolor([0, 0, 0], 'border', [29, 29, 29], defaults);
+	const border = recolor([0, 0, 0], 'border', [35, 38, 47], defaults);
 	for (const side of ['top', 'right', 'bottom', 'left']) {
 		const property = `border-${side}-color`;
 		expect(colorReader()(style.getPropertyValue(property))?.color).toEqual(border);
@@ -907,7 +907,7 @@ it('does not resample existing controls on unrelated insertions or republish a s
 	main.append(document.createElement('a'));
 	main.append(button.cloneNode());
 	await Promise.resolve();
-	expect(getComputedStyle(first).backgroundColor).toBe('rgb(36, 28, 28)');
+	expect(getComputedStyle(first).backgroundColor).toBe('rgb(42, 37, 46)');
 	writes.mockClear();
 	main.append(button.cloneNode());
 	await Promise.resolve();
@@ -922,7 +922,7 @@ it('limits OLED black to the page and honors both levels of media conditions', (
 	page.apply({ ...defaults, oled: true });
 	expect(first.getAttributeNames()).toEqual([]);
 	expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(0, 0, 0)');
-	expect(colorReader()(getComputedStyle(first).backgroundColor)?.color).toEqual([29, 29, 29]);
+	expect(colorReader()(getComputedStyle(first).backgroundColor)?.color).toEqual([35, 38, 47]);
 	const output = document.adoptedStyleSheets.at(-1);
 	const group = output?.cssRules[1];
 	if (!(group instanceof CSSMediaRule)) throw new Error('Expected stylesheet media condition');
@@ -946,7 +946,7 @@ it('combines variable contrast and image corrections without pinning later text 
 	const read = colorReader();
 	const text = read(getComputedStyle(first).color);
 	if (!text) throw new Error('Missing dim text');
-	const background = [29, 29, 29] as const;
+	const background = [35, 38, 47] as const;
 	expect(contrast(blend(text.color, background, text.alpha), background)).toBeGreaterThanOrEqual(
 		4.5
 	);

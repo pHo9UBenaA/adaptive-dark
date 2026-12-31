@@ -107,12 +107,12 @@ it('follows open shadow trees and removes only its own sheet on detach', async (
 	shadow.append(button);
 	document.body.append(host);
 	page.apply(defaults);
-	expect(getComputedStyle(button).backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(button).backgroundColor).toBe('rgb(35, 38, 47)');
 	const nested = document.createElement('div');
 	nested.style.backgroundColor = 'white';
 	shadow.append(nested);
 	await vi.waitFor(() =>
-		expect(getComputedStyle(nested).backgroundColor).toBe('rgb(29, 29, 29)')
+		expect(getComputedStyle(nested).backgroundColor).toBe('rgb(35, 38, 47)')
 	);
 	host.remove();
 	await vi.waitFor(() => expect(shadow.adoptedStyleSheets).toHaveLength(1));
@@ -120,7 +120,7 @@ it('follows open shadow trees and removes only its own sheet on detach', async (
 	expect(button.getAttributeNames()).toEqual(['style']);
 	document.body.append(host);
 	await vi.waitFor(() =>
-		expect(getComputedStyle(button).backgroundColor).toBe('rgb(29, 29, 29)')
+		expect(getComputedStyle(button).backgroundColor).toBe('rgb(35, 38, 47)')
 	);
 	page.restore();
 	expect(getComputedStyle(button).backgroundColor).toBe('rgb(255, 255, 255)');

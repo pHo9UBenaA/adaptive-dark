@@ -2,11 +2,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { colorReader } from '../../src/adapters/dom/colors';
 import { createPage } from '../../src/adapters/dom/page';
-import { defaults } from '../../src/domain/palette';
+import { contrast, defaults } from '../../src/domain/palette';
+import { blend } from '../../src/domain/theme';
 
 const page = createPage(document);
 const white = 'rgb(255, 255, 255)';
-const dark = 'rgb(29, 29, 29)';
+const dark = 'rgb(35, 38, 47)';
 
 function card(parent: ParentNode) {
 	const article = document.createElement('article');
@@ -32,13 +33,9 @@ it('corrects low-contrast text after alpha compositing without revealing hidden 
 	page.apply(defaults);
 	const ink = colorReader()(getComputedStyle(faded).color);
 	if (!ink) throw new Error('Missing foreground');
-	const {
-		color: [red],
-		alpha,
-	} = ink;
-	// Against #1d1d1d, #838383 is below 4.5:1 and #848484 is above.
-	expect(Math.round(red * alpha + 29 * (1 - alpha))).toBeGreaterThanOrEqual(132);
-	expect(alpha).toBeLessThan(1);
+	const surface = [35, 38, 47] as const;
+	expect(contrast(blend(ink.color, surface, ink.alpha), surface)).toBeGreaterThanOrEqual(4.5);
+	expect(ink.alpha).toBeLessThan(1);
 	expect(getComputedStyle(visible).color).toMatch(/, 0.8\)$/);
 	expect(getComputedStyle(hidden).color).toBe('rgba(0, 0, 0, 0)');
 });
@@ -68,7 +65,7 @@ it('blends a verified page pattern without painting the root, child media or a c
 	const canvas = getComputedStyle(root).backgroundColor;
 	page.apply(defaults);
 	expect(getComputedStyle(document.body).backgroundBlendMode).toBe('multiply');
-	expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+	expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(23, 24, 28)');
 	expect(getComputedStyle(root).backgroundColor).toBe(canvas);
 	expect(getComputedStyle(sample).filter).toBe('none');
 	expect(getComputedStyle(document.body).backgroundImage).toBe(original);
@@ -176,7 +173,7 @@ it.each([
 	const image = getComputedStyle(document.body).backgroundImage;
 	expect(image).not.toBe(original);
 	expect(image.replaceAll(/rgb\([^)]+\)/g, '*')).toBe(original.replaceAll(/rgb\([^)]+\)/g, '*'));
-	expect(image).toContain('rgb(15, 15, 15)');
+	expect(image).toContain('rgb(23, 24, 28)');
 	expect(getComputedStyle(label).color).toBe('rgb(232, 232, 232)');
 	page.restore();
 	expect(getComputedStyle(document.body).backgroundImage).toBe(original);
@@ -191,7 +188,7 @@ it('keeps distinct gradient stops out of the adjacent flat-surface cache', () =>
 	expect(getComputedStyle(flat).backgroundImage).toBe('none');
 	const result = getComputedStyle(shaded).backgroundImage;
 	expect(result).not.toBe(authored);
-	expect(result).toContain('rgb(29, 29, 29)');
+	expect(result).toContain('rgb(35, 38, 47)');
 	expect(new Set(result.match(/rgb\([^)]+\)/g)).size).toBe(2);
 });
 
@@ -254,7 +251,7 @@ it('keeps the body canvas and text intact while converting independent cards', a
 	await vi.waitFor(() => expect(getComputedStyle(late).backgroundColor).toBe(dark));
 	document.body.style.background = 'white';
 	await vi.waitFor(() => expect(getComputedStyle(wrapper).color).not.toBe('rgb(0, 0, 128)'));
-	expect(getComputedStyle(root).backgroundColor).toBe('rgb(15, 15, 15)');
+	expect(getComputedStyle(root).backgroundColor).toBe('rgb(23, 24, 28)');
 	page.restore();
 	expect(getComputedStyle(first).backgroundColor).toBe(white);
 	expect(getComputedStyle(document.body).backgroundColor).toBe(white);

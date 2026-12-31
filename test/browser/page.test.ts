@@ -36,8 +36,8 @@ it('isolates screen rules, deduplicates siblings and preserves foreign sheets', 
 		const first = document.adoptedStyleSheets.at(-1);
 		expect(first?.media.mediaText).toBe('screen');
 		expect(getComputedStyle(document.documentElement).colorScheme).toBe('dark');
-		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
-		expect(getComputedStyle(card).backgroundColor).toBe('rgb(29, 29, 29)');
+		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(23, 24, 28)');
+		expect(getComputedStyle(card).backgroundColor).toBe('rgb(35, 38, 47)');
 		expect(getComputedStyle(span).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 		expect(video.getAttributeNames()).toEqual([]);
 		expect(card.isEqualNode(twin)).toBe(true);
@@ -49,7 +49,7 @@ it('isolates screen rules, deduplicates siblings and preserves foreign sheets', 
 		page.apply(defaults);
 		expect(document.adoptedStyleSheets.at(-1)?.cssRules.length).toBe(ruleCount);
 		expect(document.adoptedStyleSheets).toHaveLength(3);
-		expect(getComputedStyle(card).backgroundColor).toBe('rgb(29, 29, 29)');
+		expect(getComputedStyle(card).backgroundColor).toBe('rgb(35, 38, 47)');
 		page.restore();
 		expect(document.adoptedStyleSheets).toContain(other);
 		expect(document.adoptedStyleSheets).not.toContain(first);
@@ -72,14 +72,14 @@ it('resamples theme selectors, CSS text and newly added styles', async () => {
 	style.textContent = 'body>div{background:white}';
 	document.body.append(style);
 	const color = () => getComputedStyle(box).backgroundColor;
-	await vi.waitFor(() => expect(color()).toBe('rgb(29, 29, 29)'));
+	await vi.waitFor(() => expect(color()).toBe('rgb(35, 38, 47)'));
 	style.textContent = `
 		body > div { background: blue }
 		body > div.hot { background: red }
 		body > div[data-theme] { background: green }
 		body > div[hidden] { background: white }
 	`;
-	await vi.waitFor(() => expect(color()).not.toBe('rgb(29, 29, 29)'));
+	await vi.waitFor(() => expect(color()).not.toBe('rgb(35, 38, 47)'));
 	for (const [key, value] of [
 		['class', 'hot'],
 		['data-theme', 'mint'],
@@ -89,7 +89,7 @@ it('resamples theme selectors, CSS text and newly added styles', async () => {
 		box.setAttribute(key, value);
 		await vi.waitFor(() => expect(color()).not.toBe(previous));
 	}
-	expect(color()).toBe('rgb(29, 29, 29)');
+	expect(color()).toBe('rgb(35, 38, 47)');
 });
 
 it('preserves transparency and image descendants and releases detached trees', async () => {
@@ -126,11 +126,11 @@ it('reclaims retired rules without dropping a shared survivor after repeated rou
 		route.append(twin);
 		document.body.append(route);
 		await vi.waitFor(() =>
-			expect(getComputedStyle(twin).backgroundColor).toBe('rgb(29, 29, 29)')
+			expect(getComputedStyle(twin).backgroundColor).toBe('rgb(35, 38, 47)')
 		);
 		route.remove();
 		await vi.waitFor(() => expect(sheet?.cssRules.length).toBe(initial));
-		expect(getComputedStyle(keep).backgroundColor).toBe('rgb(29, 29, 29)');
+		expect(getComputedStyle(keep).backgroundColor).toBe('rgb(35, 38, 47)');
 	}
 });
 
@@ -141,7 +141,7 @@ it('converts new rows before the next frame and unbinds rows moved under media',
 	const video = document.createElement('video');
 	document.body.append(row, video);
 	await new Promise((resolve) => requestAnimationFrame(resolve));
-	expect(getComputedStyle(row).backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(row).backgroundColor).toBe('rgb(35, 38, 47)');
 	video.append(row);
 	await vi.waitFor(() => expect(row.getAttributeNames()).toEqual(['style']));
 });

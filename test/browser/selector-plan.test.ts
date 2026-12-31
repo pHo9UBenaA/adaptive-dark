@@ -37,7 +37,7 @@ it('compiles ordinary rules without the font feature constructor on Chrome 126',
 	vi.stubGlobal('CSSFontFeatureValuesRule', undefined);
 	const row = fixture('article{background:white}');
 	page.apply(defaults);
-	expect(getComputedStyle(row).backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(row).backgroundColor).toBe('rgb(35, 38, 47)');
 });
 
 it('does not query animation timelines on ordinary insertions with dormant keyframes', async () => {
@@ -81,7 +81,7 @@ it.each(['', '!important'])('retains reset order and priority for all:initial%s'
 		expect(rule.style.getPropertyPriority(name)).toBe(priority.slice(1));
 	}
 	page.apply(defaults);
-	expect(getComputedStyle(item).backgroundColor).toBe('rgb(106, 0, 0)');
+	expect(getComputedStyle(item).backgroundColor).toBe('rgb(117, 0, 0)');
 	item.className = 'reset';
 	expect(getComputedStyle(item).backgroundColor).toBe('rgba(0, 0, 0, 0)');
 });
@@ -105,7 +105,7 @@ it('keeps layout-only inline edits out of paint readback and releases obsolete e
 	await Promise.resolve();
 	expect(reads).not.toHaveBeenCalledWith(item);
 	expect(item.getAttributeNames()).toEqual(['style']);
-	expect(getComputedStyle(item).backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(item).backgroundColor).toBe('rgb(35, 38, 47)');
 });
 
 it('keeps isolated inline groups intact through unstyled intermediate descendants', () => {
@@ -128,13 +128,13 @@ it('does not reclassify a variable inline surface during an unrelated coverage s
 	item.dispatchEvent(new Event('pointerover'));
 	await new Promise(requestAnimationFrame);
 	expect(remove).not.toHaveBeenCalled();
-	expect(getComputedStyle(item).backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(item).backgroundColor).toBe('rgb(35, 38, 47)');
 });
 
 it('checks anonymous layers instead of publishing them in a new layer', () => {
 	const item = fixture('@layer {article{background:white}}');
 	page.apply(defaults);
-	expect(getComputedStyle(item).backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(item).backgroundColor).toBe('rgb(35, 38, 47)');
 });
 
 it('keeps selector ink live when only a variable inline surface needs conversion', () => {
@@ -144,7 +144,7 @@ it('keeps selector ink live when only a variable inline surface needs conversion
 	const ink = getComputedStyle(item).color;
 	item.className = 'selected';
 	expect(getComputedStyle(item).color).not.toBe(ink);
-	expect(getComputedStyle(item).backgroundColor).toBe('rgb(29, 29, 29)');
+	expect(getComputedStyle(item).backgroundColor).toBe('rgb(35, 38, 47)');
 });
 
 it('restores author output when a mutation callback cannot publish a new batch', () => {

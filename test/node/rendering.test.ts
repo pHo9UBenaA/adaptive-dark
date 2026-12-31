@@ -72,12 +72,12 @@ it('tints neutral surfaces without lifting OLED black or changing chromatic surf
 	const oled = { ...defaults, oled: true };
 	const palette = sharedColors(oled);
 	expect(mapSurface(white, 'page', oled, blue)).toEqual([0, 0, 0]);
-	expect(mapSurface(white, 'surface', oled, blue)).toEqual([28, 28, 36]);
+	expect(mapSurface(white, 'surface', oled, blue)).toEqual([34, 37, 53]);
 	expect(mapSurface(blue, 'surface', defaults, blue)).toEqual(
 		mapSurface(blue, 'surface', defaults)
 	);
 	expect(mapSurface(white, 'surface', oled)).toEqual(palette.surface);
-	expect(mapSurface(white, 'surface', oled, undefined, true)).toEqual([43, 43, 43]);
+	expect(mapSurface(white, 'surface', oled, undefined, true)).toEqual([48, 51, 59]);
 });
 
 it('only replaces ink that falls below contrast after compositing', () => {
