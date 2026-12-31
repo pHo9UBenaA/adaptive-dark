@@ -6,7 +6,51 @@ import {
 	sharedColors,
 	mapSurface,
 	correctedInk,
+	darkPage,
+	isDark,
+	readableOpacity,
+	brighter,
+	channelCeiling,
+	lightStop,
+	lightTile,
 } from '../../src/domain/rendering';
+
+it('classifies the visible page after layering root and body over the canvas', () => {
+	const black = [0, 0, 0] as const;
+	const white = [255, 255, 255] as const;
+	expect(isDark([117, 117, 117])).toBe(true);
+	expect(isDark([118, 118, 118])).toBe(false);
+	expect(darkPage(black, undefined, undefined)).toBe(true);
+	const root = { color: black, alpha: 0.75 };
+	expect(darkPage(white, root, { color: white, alpha: 0.25 })).toBe(true);
+	expect(darkPage(white, root, { color: white, alpha: 0.3 })).toBe(false);
+	expect(readableOpacity({ color: black, alpha: 1 }, black)).toBeUndefined();
+	expect(readableOpacity({ color: white, alpha: 0.25 }, black)).toBeCloseTo(0.5);
+});
+
+it('distinguishes a real brightest fill from a conservative interpolation bound', () => {
+	const red = [255, 0, 0] as const;
+	const green = [0, 255, 0] as const;
+	expect(brighter(red, green)).toBe(green);
+	expect(brighter(green, red)).toBe(green);
+	expect(channelCeiling(red, green)).toEqual([255, 255, 0]);
+	expect(lightStop([160, 200, 255])).toBe(true);
+	expect(lightStop([255, 159, 255])).toBe(false);
+});
+
+it('requires a varied opaque near-white grayscale tile', () => {
+	const tile = (pixel: number[]) =>
+		lightTile(new Uint8ClampedArray([255, 255, 255, 255, ...pixel]));
+	expect(tile([240, 240, 240, 255])).toBe(true);
+	for (const pixel of [
+		[239, 239, 239, 255],
+		[255, 255, 255, 255],
+		[240, 241, 240, 255],
+		[240, 240, 241, 255],
+		[240, 240, 240, 254],
+	])
+		expect(tile(pixel)).toBe(false);
+});
 
 it.each([
 	['fixed', false, true],

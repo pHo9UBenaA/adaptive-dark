@@ -1,5 +1,11 @@
-import { colorTransform, luminance, recolor, type RGB, type Tuning } from '../../../domain/palette';
-import { black, white, mapSurface, type RenderingPolicy } from '../../../domain/rendering';
+import { colorTransform, recolor, type RGB, type Tuning } from '../../../domain/palette';
+import {
+	black,
+	white,
+	brighter,
+	mapSurface,
+	type RenderingPolicy,
+} from '../../../domain/rendering';
 import { colorReader, inferAccent, rgb } from '../colors';
 import { visitCascade } from './cascade';
 import { paintProperties, registrations, type PaintContext } from './properties';
@@ -95,7 +101,7 @@ export function compileRules(
 		} else {
 			const surface = mapSurface(source.color, role, tuning, accent);
 			if (properties) backgrounds.add(rgb(surface));
-			if (luminance(surface) > luminance(brightest)) brightest = surface;
+			brightest = brighter(brightest, surface);
 			parts.push(`background-color:${rgb(surface)}${end}`);
 		}
 	}

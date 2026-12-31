@@ -1,12 +1,5 @@
-import {
-	contrast,
-	luminance,
-	meetsContrast,
-	recolor,
-	type RGB,
-	type Tuning,
-} from '../../../domain/palette';
-import { black, correctedInk } from '../../../domain/rendering';
+import { recolor, type RGB, type Tuning } from '../../../domain/palette';
+import { black, correctedInk, isDark, readableOpacity } from '../../../domain/rendering';
 import { blend, textOpacity } from '../../../domain/theme';
 import { colorReader, type ColorReader } from '../colors';
 import type { createPatternReader } from '../pattern';
@@ -199,7 +192,7 @@ export function createCorrections(
 		const base = typeof inherited === 'string' ? black : inherited;
 		if (
 			!known &&
-			(!fill.startsWith('oklab(') || surface?.alpha !== 1 || luminance(surface.color) >= 0.18)
+			(!fill.startsWith('oklab(') || surface?.alpha !== 1 || !isDark(surface.color))
 		) {
 			const raw = plan.inks.has(fill) ? originalInk(node, style) : fill;
 			return resolve(node, read, ink, base, raw);
@@ -219,9 +212,8 @@ export function createCorrections(
 					: read(getComputedStyle(parent).backgroundColor)?.color;
 		}
 		background ??= base;
-		if (!meetsContrast(contrast(text.color, background), 'text'))
-			return resolve(node, read, ink, background);
-		const minimum = textOpacity(text.color, background, text.alpha);
+		const minimum = readableOpacity(text, background);
+		if (minimum === undefined) return resolve(node, read, ink, background);
 		if (minimum <= text.alpha) return release(node);
 		if (kind !== 'opacity' && style.getPropertyValue(inkProperty) !== style.color)
 			return resolve(node, read, ink, background);

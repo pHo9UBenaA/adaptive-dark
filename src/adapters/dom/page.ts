@@ -1,6 +1,4 @@
-import { luminance } from '../../domain/palette';
-import { black, white, renderingPolicy } from '../../domain/rendering';
-import { blend } from '../../domain/theme';
+import { black, white, darkPage, renderingPolicy } from '../../domain/rendering';
 import type { Page, Rendering } from '../../ports/page';
 import { colorReader } from './colors';
 import { createPatternReader } from './pattern';
@@ -111,12 +109,11 @@ export function createPage(doc: Document, publish?: (active?: Rendering) => void
 			const base = read(
 				targets.get(doc.documentElement)?.get('background-color') ?? root.backgroundColor
 			);
-			const backdrop = base ? blend(base.color, canvas, base.alpha) : canvas;
 			const body = read(
 				targets.get(doc.body)?.get('background-color') ??
 					getComputedStyle(doc.body).backgroundColor
 			);
-			return luminance(body ? blend(body.color, backdrop, body.alpha) : backdrop) < 0.18;
+			return darkPage(canvas, base, body);
 		},
 	};
 }

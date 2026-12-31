@@ -24,6 +24,51 @@ export type RenderingPolicy = Readonly<ReturnType<typeof renderingPolicy>>;
 export const black: RGB = [0, 0, 0];
 export const white: RGB = [255, 255, 255];
 
+export type Paint = { readonly color: RGB; readonly alpha: number };
+
+export function isDark(color: RGB) {
+	return luminance(color) < 0.18;
+}
+
+export function darkPage(canvas: RGB, root: Paint | undefined, body: Paint | undefined) {
+	const backdrop = root ? blend(root.color, canvas, root.alpha) : canvas;
+	return isDark(body ? blend(body.color, backdrop, body.alpha) : backdrop);
+}
+
+export function readableOpacity(text: Paint, background: RGB) {
+	if (!meetsContrast(contrast(text.color, background), 'text')) return;
+	return textOpacity(text.color, background, text.alpha);
+}
+
+export function brighter(first: RGB, second: RGB) {
+	return luminance(second) > luminance(first) ? second : first;
+}
+
+export function channelCeiling(base: RGB, [r, g, b]: RGB): RGB {
+	return [Math.max(base[0], r), Math.max(base[1], g), Math.max(base[2], b)];
+}
+
+export function lightStop(color: RGB) {
+	return Math.min(...color) >= 160;
+}
+
+export function lightTile(pixels: Uint8ClampedArray) {
+	const bytes = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+	let varied = false;
+	for (let i = 0; i < bytes.byteLength; i += 4) {
+		const gray = bytes.getUint8(i);
+		if (
+			gray < 240 ||
+			bytes.getUint8(i + 1) !== gray ||
+			bytes.getUint8(i + 2) !== gray ||
+			bytes.getUint8(i + 3) !== 255
+		)
+			return false;
+		if (gray !== pixels[0]) varied = true;
+	}
+	return varied;
+}
+
 export function sharedColors(tuning: Tuning) {
 	const selected = recolor([50, 100, 180], 'surface', black, tuning);
 	return {
@@ -43,7 +88,7 @@ export function fixedColors(tuning: Tuning) {
 	const active = blend(white, surface, 0.18);
 	const selected = blend(white, recolor([50, 100, 180], 'surface', black, tuning), 0.07);
 	// A transparent descendant may inherit ink over any of these states.
-	const brightest = luminance(selected) > luminance(active) ? selected : active;
+	const brightest = brighter(active, selected);
 	return {
 		page: recolor(white, 'page', black, tuning),
 		surface,
@@ -75,7 +120,7 @@ export function mapSurface(
 	return blend(accent, surface, (0.03 * tuning.saturation) / 100);
 }
 
-export function correctedInk(text: { color: RGB; alpha: number }, background: RGB, tuning: Tuning) {
+export function correctedInk(text: Paint, background: RGB, tuning: Tuning) {
 	const displayed = blend(text.color, background, text.alpha);
 	if (meetsContrast(contrast(displayed, background), 'text')) return;
 	const color = recolor(text.color, 'text', background, tuning);

@@ -1,4 +1,5 @@
 import { recolor, type RGB, type Tuning } from '../../domain/palette';
+import { channelCeiling } from '../../domain/rendering';
 import { colorReader } from './colors';
 import { sources } from './stylesheets';
 
@@ -24,10 +25,10 @@ function mapStops(rule: CSSKeyframesRule, tuning: Tuning) {
 			return;
 		const source = read(value);
 		if (source?.alpha !== 1) return;
-		const [r, g, b] = recolor(source.color, 'surface', upper, tuning);
-		upper = [Math.max(upper[0], r), Math.max(upper[1], g), Math.max(upper[2], b)];
+		const color = recolor(source.color, 'surface', upper, tuning);
+		upper = channelCeiling(upper, color);
 		offsets.add(frame.keyText);
-		stops.push(`${frame.keyText}{background-color:rgb(${r} ${g} ${b})}`);
+		stops.push(`${frame.keyText}{background-color:rgb(${color.join(' ')})}`);
 	}
 	if (!offsets.has('0%') || !offsets.has('100%')) return;
 	return { upper, css: `@keyframes ${CSS.escape(rule.name)}{${stops.join('')}}` };

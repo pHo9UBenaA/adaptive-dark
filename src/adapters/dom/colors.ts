@@ -1,7 +1,6 @@
 import type { RGB } from '../../domain/palette';
+import type { Paint } from '../../domain/rendering';
 import { accent } from '../../domain/theme';
-
-type Paint = { color: RGB; alpha: number };
 
 export function rgb(color: RGB) {
 	return `rgb(${color.join(', ')})`;

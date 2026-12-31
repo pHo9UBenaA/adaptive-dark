@@ -1,3 +1,5 @@
+import { lightTile } from '../../domain/rendering';
+
 const maxSide = 128;
 const maxBytes = 256 * 1024;
 const maxCandidates = 8;
@@ -12,21 +14,7 @@ function isLightTile(image: HTMLImageElement | ImageBitmap) {
 	if (!context) return false;
 	try {
 		context.drawImage(image, 0, 0, width, height);
-		const pixels = context.getImageData(0, 0, width, height).data;
-		const bytes = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength);
-		let varied = false;
-		for (let i = 0; i < bytes.byteLength; i += 4) {
-			const gray = bytes.getUint8(i);
-			if (
-				gray < 240 ||
-				bytes.getUint8(i + 1) !== gray ||
-				bytes.getUint8(i + 2) !== gray ||
-				bytes.getUint8(i + 3) !== 255
-			)
-				return false;
-			if (gray !== pixels[0]) varied = true;
-		}
-		return varied;
+		return lightTile(context.getImageData(0, 0, width, height).data);
 	} catch {
 		// A page-owned image can taint the canvas, even if the CSS URL looks local.
 		return false;

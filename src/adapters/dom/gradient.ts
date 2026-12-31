@@ -1,4 +1,5 @@
 import { recolor, type RGB, type Tuning } from '../../domain/palette';
+import { channelCeiling, lightStop } from '../../domain/rendering';
 import type { ColorReader } from './colors';
 
 // Only a single, fully covering sRGB gradient has a useful channel-wise bound.
@@ -27,13 +28,13 @@ export function lightGradient(
 	let eligible = true;
 	const transformed = image.replace(/rgb\([\d, ]+\)/g, (stop) => {
 		const source = read(stop);
-		if (!source || Math.min(...source.color) < 160) {
+		if (!source || !lightStop(source.color)) {
 			eligible = false;
 			return stop;
 		}
-		const [r, g, b] = recolor(source.color, page ? 'page' : 'surface', upper, tuning);
-		upper = [Math.max(upper[0], r), Math.max(upper[1], g), Math.max(upper[2], b)];
-		return `rgb(${r}, ${g}, ${b})`;
+		const color = recolor(source.color, page ? 'page' : 'surface', upper, tuning);
+		upper = channelCeiling(upper, color);
+		return `rgb(${color.join(', ')})`;
 	});
 	return eligible && transformed !== image ? { image: transformed, upper } : undefined;
 }
