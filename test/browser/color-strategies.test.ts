@@ -24,6 +24,17 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
+it('does not recolor an opaque palette variable a second time during correction', () => {
+	const { row } = fixture(
+		'div {background:var(--panel);--panel:white} section {background:white}'
+	);
+	const literal = document.createElement('section');
+	document.body.append(literal);
+	page.apply({ ...palette, additionalCorrections: true });
+	const read = colorReader();
+	expect(read(fill(row))?.color).toEqual(read(fill(literal))?.color);
+});
+
 it('keeps fixed CSS independent of site CSS, controls and DOM size', async () => {
 	vi.useFakeTimers();
 	const { row, style, badge } = fixture('button{background:white;color:black}');

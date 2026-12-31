@@ -1,7 +1,7 @@
 import { recolor, type RGB, type Tuning } from '../../../domain/palette';
 import { black, correctedInk, isDark, readableOpacity } from '../../../domain/rendering';
 import { blend, textOpacity } from '../../../domain/theme';
-import { colorReader, type ColorReader } from '../colors';
+import { colorReader, rgb, type ColorReader } from '../colors';
 import type { createPatternReader } from '../pattern';
 import type { PaintContext } from '../styles/properties';
 import { elevatedSelector, isolated, plainInline, type Backdrop } from './inputs';
@@ -174,7 +174,11 @@ export function createCorrections(
 		if (kind === 'protected') return inspect(node);
 		const fill = style.backgroundColor;
 		const ink = kind === 'opacity' ? style.getPropertyValue(inkProperty) : style.color;
-		const known = plan.backgrounds.has(fill);
+		// Relative rgb() computes to color(srgb …), unlike an equivalent literal rgb().
+		const relative = fill.startsWith('color(srgb ') ? read(fill) : undefined;
+		const known =
+			plan.backgrounds.has(fill) ||
+			(relative?.alpha === 1 && plan.backgrounds.has(rgb(relative.color)));
 		// A protected image restores its author ink only at publication. A solid
 		// card inside it must start a new inheritance chain in the same batch.
 		if (inherited === 'unknown' && known) {
