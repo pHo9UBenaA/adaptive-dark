@@ -10,15 +10,15 @@ Reconsider the conversion unit and the evidence needed to change a color togethe
 
 ## Requirements for comparing designs
 
-| Situation                                                   | Required outcome                                                                                                                                                             |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Permission denied or revoked, Off, or forced colors         | Discard pending results and remove extension effects. Force cannot override access or forced colors.                                                                         |
-| Permitted site                                              | Preserve [activation rules](../../src/domain/access.ts), site overrides, tuning and native dark detection. Evaluate the page without extension colors.                       |
-| Normal reading and interaction                              | Keep text, links, focus, selection and control states distinguishable. Preserve accent relationships and layout. Check hover, keyboard focus and disabled states separately. |
-| Patterned page with transparent wrappers and an opaque card | Evaluate the card independently. Do not assume the pattern is dark or lighten inherited text against an unknown backdrop.                                                    |
-| Dynamic content                                             | Compare late insertion, theme switches, route changes and open shadow roots with a fresh conversion of the same final page. Record unsupported update paths.                 |
-| Disable, error or retry                                     | Remove only extension effects. Preserve intervening site edits. Reapplying identical inputs must not progressively transform colors.                                         |
-| Privacy and compatibility                                   | Keep [the permission and data boundaries](../privacy.md), Chrome 126 minimum and top-level scope. No production debugger, screen capture or remote analysis.                 |
+| Situation                                                   | Required outcome                                                                                                                                                                                      |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Permission denied or revoked, Off, or forced colors         | Discard pending results and remove extension effects. Force cannot override access or forced colors.                                                                                                  |
+| Permitted site                                              | Preserve [activation rules](../../src/domain/access.ts), site overrides, tuning and native dark detection. Evaluate the page without extension colors.                                                |
+| Normal reading and interaction                              | Keep text, links, focus, selection and control states distinguishable. Preserve accent relationships and layout. Check hover, keyboard focus and disabled states separately.                          |
+| Patterned page with transparent wrappers and an opaque card | Evaluate the card independently. Do not assume the pattern is dark or lighten inherited text against an unknown backdrop.                                                                             |
+| Dynamic content                                             | Compare late insertion, theme switches, route changes and open shadow roots with a fresh conversion of the same final page. Record unsupported update paths.                                          |
+| Disable, error or retry                                     | Remove only extension effects. Preserve intervening site edits. Reapplying identical inputs must not progressively transform colors.                                                                  |
+| Privacy and compatibility                                   | Keep [the permission and data boundaries](../privacy.md), Chrome 126 minimum and [same-origin frame boundaries](0015-frame-activation.md). No production debugger, screen capture or remote analysis. |
 
 ## Consequences
 

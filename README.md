@@ -24,7 +24,9 @@ Enable **Additional color corrections** to check individual elements for issues 
 
 ## Limits
 
-Conversion runs in top-level documents. Chrome restricts some pages, including the Chrome Web Store and `chrome://` pages. Adaptive Dark does not recolor images, video, canvas, SVG or closed shadow roots directly.
+When a page is converted, its same-origin HTTP(S) iframes follow the same settings. Every intervening frame must match the page’s scheme, hostname and port. Sandboxed frames, `srcdoc` and `about:blank` are excluded.
+
+Chrome restricts some pages, including the Chrome Web Store and `chrome://` pages. Adaptive Dark does not recolor images, video, canvas, SVG or closed shadow roots directly.
 
 Strategy A blends background images on `html` and `body` with the dark page color, even with corrections off. This can make background photos very dark or hide them entirely in OLED mode. Strategies B and C can darken verified light repeating page textures when additional corrections are on. Corrections can also darken simple light gradients and the surface behind thin separators. Checking a CSS image may cause an [extra request to the current site](docs/privacy.md). **Force on** overrides theme detection, not these safeguards.
 

@@ -24,4 +24,6 @@ The following decisions document the browser probes and the subset implemented i
 
 [0014 · Color strategies](0014-color-strategies.md) separates the choice of base palette from optional corrections during evaluation.
 
+[0015 · Frame activation](0015-frame-activation.md) limits embedded conversion to an active chain of same-origin documents.
+
 [Browser findings](browser-findings.md) cover cascade, color expressions and DevTools. [Chrome boundary probes](boundary-findings.md) cover extension access, background blending and the packaged baseline. The [validation plan](validation-plan.md) defines performance budgets and conditions for revisiting decisions.
