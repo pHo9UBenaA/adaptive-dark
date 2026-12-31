@@ -1,24 +1,15 @@
 import { loadSettings, globalKey } from './adapters/chrome/settings';
-import { createPage } from './adapters/dom/page';
+import { bodyReady, followParent, framePage } from './adapters/dom/frames';
 import { createSession } from './application/session';
 import { sitePattern } from './domain/settings';
 
 function start(key: string) {
-	const page = createPage(document);
+	const page = framePage(window);
 	const session = createSession(page);
 	const dark = matchMedia('(prefers-color-scheme: dark)');
 	const forced = matchMedia('(forced-colors: active)');
 
-	const ready = new Promise<void>((resolve) => {
-		const observer = new MutationObserver(checkBody);
-		function checkBody() {
-			if (!document.body) return;
-			observer.disconnect();
-			resolve();
-		}
-		observer.observe(document, { childList: true, subtree: true });
-		checkBody();
-	});
+	const ready = bodyReady(document);
 
 	async function load() {
 		const permission: Promise<unknown> = chrome.runtime.sendMessage('access');
@@ -48,4 +39,7 @@ function start(key: string) {
 }
 
 const pattern = sitePattern(location.href);
-if (pattern) start(pattern);
+if (pattern) {
+	if (window.parent === window) start(pattern);
+	else void followParent(window);
+}

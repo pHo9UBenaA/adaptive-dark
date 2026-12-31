@@ -9,6 +9,7 @@ async function syncAccess() {
 	const script: chrome.scripting.RegisteredContentScript = {
 		id,
 		matches,
+		allFrames: true,
 		js: ['content.js'],
 		runAt: 'document_start',
 	};

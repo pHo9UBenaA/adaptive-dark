@@ -21,6 +21,101 @@ async function grantedExtension(legacy = true) {
 	return extension;
 }
 
+test('only follows an active same-origin iframe chain across navigation and settings changes', async () => {
+	const { context, worker } = await grantedExtension(false);
+	try {
+		await expect
+			.poll(() => worker.evaluate(() => chrome.scripting.getRegisteredContentScripts()))
+			.toHaveLength(1);
+		const page = await context.newPage();
+		const origin = 'https://granted.test';
+		await page.route('**/*', (route) => {
+			const path = new URL(route.request().url()).pathname;
+			const frames =
+				path === '/'
+					? `<iframe id="lesson" src="/nested"></iframe>
+				<iframe id="sandbox" sandbox="allow-scripts allow-same-origin" src="/nested"></iframe>
+				<iframe id="inline" srcdoc="<iframe src='/leaf'></iframe>"></iframe>
+				<iframe id="foreign" src="https://other.test/nested"></iframe>
+				<iframe id="port" src="https://granted.test:8443/nested"></iframe>`
+					: path === '/nested'
+						? `<iframe src="${origin}/leaf"></iframe>`
+						: '';
+			return route.fulfill({
+				contentType: 'text/html',
+				body: `<!doctype html><style>body{background:white;color:black}</style><body>${frames}Lesson`,
+			});
+		});
+		const mode = (colorStrategy: string, additionalCorrections: boolean, active = true) =>
+			worker.evaluate((appearance) => chrome.storage.local.set({ appearance }), {
+				mode: active ? 'force' : 'off',
+				colorStrategy,
+				additionalCorrections,
+			});
+		await mode('fixed', false);
+		await page.goto(origin);
+		const lesson = page.frameLocator('#lesson');
+		const dark = 'rgb(15, 15, 15)';
+		const white = 'rgb(255, 255, 255)';
+		const body = lesson.locator('body');
+		const child = lesson.frameLocator('iframe').locator('body');
+		await expect(body).toHaveCSS('background-color', dark);
+		await expect(child).toHaveCSS('background-color', dark);
+		expect(await page.evaluate(() => Symbol.for('adaptive-dark.frames') in window)).toBe(false);
+		await worker.evaluate(() =>
+			chrome.storage.local.set({
+				'https://granted.test/*': {
+					mode: 'on',
+					colorStrategy: 'fixed',
+					additionalCorrections: false,
+				},
+			})
+		);
+		await page.locator('body').evaluate((element) => {
+			element.style.backgroundColor = 'black';
+		});
+		await expect(child).toHaveCSS('background-color', white);
+		await worker.evaluate(() => chrome.storage.local.remove('https://granted.test/*'));
+		await expect(child).toHaveCSS('background-color', dark);
+		for (const id of ['sandbox', 'foreign', 'port', 'inline']) {
+			const denied = page.frameLocator(`#${id}`);
+			if (id !== 'inline')
+				await expect(denied.locator('body')).toHaveCSS('background-color', white);
+			await expect(denied.frameLocator('iframe').locator('body')).toHaveCSS(
+				'background-color',
+				white
+			);
+		}
+		await page
+			.locator('#lesson')
+			.evaluate((frame) => frame.setAttribute('sandbox', 'allow-same-origin'));
+		await expect(child).toHaveCSS('background-color', white);
+		await page.locator('#lesson').evaluate((frame) => frame.removeAttribute('sandbox'));
+		await expect(child).toHaveCSS('background-color', dark);
+		await page
+			.locator('#lesson')
+			.evaluate((frame) => frame.setAttribute('src', 'https://other.test/leaf'));
+		await expect(body).toHaveCSS('background-color', white);
+		await page.locator('#lesson').evaluate((frame) => frame.setAttribute('src', '/leaf'));
+		await expect(body).toHaveCSS('background-color', dark);
+		for (const strategy of ['fixed', 'palette', 'adaptive']) {
+			for (const corrections of [false, true]) {
+				await mode(strategy, corrections, false);
+				await expect(body).toHaveCSS('background-color', white);
+				await mode(strategy, corrections);
+				await expect(body).not.toHaveCSS('background-color', white);
+			}
+		}
+		await page.goto('https://other.test/nested');
+		await expect(page.frameLocator('iframe').locator('body')).toHaveCSS(
+			'background-color',
+			white
+		);
+	} finally {
+		await context.close();
+	}
+});
+
 test('keeps fixed role feedback distinct across pointer and keyboard input', async () => {
 	const { context, worker } = await grantedExtension(false);
 	try {

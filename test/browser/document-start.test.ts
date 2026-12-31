@@ -1,6 +1,7 @@
 import { it, vi, expect } from 'vitest';
 
 it('starts reads before parsing finishes but never paints a denied document', async () => {
+	vi.stubGlobal('parent', window);
 	const sendMessage = vi.fn().mockResolvedValue(false);
 	const get = vi.fn().mockResolvedValue({});
 	const onMessage = { addListener: vi.fn() };

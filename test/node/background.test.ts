@@ -54,6 +54,7 @@ it('registers only granted hosts and recovers after a scripting failure', async 
 		expect(scripting.registerContentScripts).toHaveBeenCalledWith([
 			expect.objectContaining({
 				matches: hosts,
+				allFrames: true,
 				runAt: 'document_start',
 				js: ['content.js'],
 			}),
@@ -68,7 +69,13 @@ it('registers only granted hosts and recovers after a scripting failure', async 
 	await vi.waitFor(() => expect(scripting.updateContentScripts).toHaveBeenCalledOnce());
 	expect(openOptionsPage).toHaveBeenCalledOnce();
 	expect(scripting.updateContentScripts).toHaveBeenCalledWith([
-		{ id: 'adaptive-dark', matches: hosts, js: ['content.js'], runAt: 'document_start' },
+		{
+			id: 'adaptive-dark',
+			matches: hosts,
+			allFrames: true,
+			js: ['content.js'],
+			runAt: 'document_start',
+		},
 	]);
 	expect(tabs.query).toHaveBeenCalledTimes(2);
 	update.resolve();
