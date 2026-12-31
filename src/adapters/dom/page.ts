@@ -19,7 +19,7 @@ function mayChangeTheme(record: MutationRecord) {
 	);
 }
 
-export function createPage(doc: Document): Page {
+export function createPage(doc: Document, publish?: (active?: Rendering) => void): Page {
 	const attribute = `data-ad-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`;
 	const sheet = new CSSStyleSheet({ media: 'screen' });
 	const patterns = createPatternReader(doc);
@@ -67,6 +67,7 @@ export function createPage(doc: Document): Page {
 	function restore() {
 		patterns.stop();
 		resetOutput();
+		publish?.();
 	}
 
 	function apply(tuning: Rendering) {
@@ -91,6 +92,7 @@ export function createPage(doc: Document): Page {
 			rendering = active;
 			if (policy.selectors)
 				stopSheets = watchStylesheets(doc, active.scopes, sheet, refresh, guard);
+			publish?.(tuning);
 		} catch (error) {
 			restore();
 			throw error;

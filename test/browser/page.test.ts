@@ -5,6 +5,22 @@ import { defaults } from '../../src/domain/palette';
 
 const page = createPage(document);
 
+it('publishes rendering settings only after activation and clears them on rollback', () => {
+	const publish = vi.fn();
+	const parent = createPage(document, publish);
+	const fixed = { ...defaults, colorStrategy: 'fixed' as const, additionalCorrections: false };
+	parent.apply(fixed);
+	expect(publish).toHaveBeenCalledExactlyOnceWith(fixed);
+	parent.restore();
+	expect(publish).toHaveBeenLastCalledWith();
+	publish.mockClear();
+	vi.spyOn(CSSStyleSheet.prototype, 'replaceSync').mockImplementationOnce(() => {
+		throw new Error('Failed publication');
+	});
+	expect(() => parent.apply(fixed)).toThrow('Failed publication');
+	expect(publish).toHaveBeenCalledExactlyOnceWith();
+});
+
 it('isolates screen rules, deduplicates siblings and preserves foreign sheets', async () => {
 	const other = new CSSStyleSheet();
 	document.adoptedStyleSheets.push(other);
