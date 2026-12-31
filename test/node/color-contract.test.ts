@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { modes, shouldApply } from '../../src/domain/access';
+import { activationPolicy, modes } from '../../src/domain/access';
 import { recolor, encodeSRGB, linear, meetsContrast, type RGB } from '../../src/domain/palette';
 import { readSettings } from '../../src/domain/settings';
 
@@ -16,7 +16,10 @@ it('uses the linear segment at the sRGB breakpoints and inclusive WCAG threshold
 
 it('retains all choices and honors off even on a dark OS', () => {
 	expect(modes).toEqual(['system', 'on', 'off', 'force']);
-	expect(shouldApply(true, 'off', true, false, false)).toBe(false);
+	expect(activationPolicy(true, 'off', true, false)).toBe('inactive');
+	expect(activationPolicy(true, 'system', false, false)).toBe('inactive');
+	expect(activationPolicy(true, 'on', false, false)).toBe('detect');
+	expect(activationPolicy(true, 'force', false, false)).toBe('always');
 });
 
 it('uses the neutral fallback once requested lightness reaches the gamut ceiling', () => {

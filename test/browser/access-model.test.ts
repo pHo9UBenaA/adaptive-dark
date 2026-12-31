@@ -1,6 +1,11 @@
 import { expect, inject, it } from 'vitest';
 
-import { shouldApply } from '../../src/domain/access';
+import { activationPolicy, shouldApply } from '../../src/domain/access';
+
+function activeOnLightPage(granted: boolean, enabled: boolean) {
+	const policy = activationPolicy(granted, enabled ? 'on' : 'off', false, false);
+	return shouldApply(policy, false);
+}
 
 it('covers every access transition and replays the Quint traces', () => {
 	const bits = [false, true];
@@ -12,9 +17,9 @@ it('covers every access transition and replays the Quint traces', () => {
 					[next, enabled],
 					[granted, next],
 				] as const) {
-					expect(
-						shouldApply(permission, preference ? 'on' : 'off', false, false, false)
-					).toBe(permission && preference);
+					expect(activeOnLightPage(permission, preference)).toBe(
+						permission && preference
+					);
 					edges.add(`${granted}:${enabled}:${permission}:${preference}`);
 				}
 			}
@@ -45,9 +50,7 @@ it('covers every access transition and replays the Quint traces', () => {
 				!('active' in state)
 			)
 				throw new Error('Invalid state');
-			expect(
-				shouldApply(state.granted, state.enabled ? 'on' : 'off', false, false, false)
-			).toBe(state.active);
+			expect(activeOnLightPage(state.granted, state.enabled)).toBe(state.active);
 		}
 	}
 });
@@ -55,10 +58,12 @@ it('covers every access transition and replays the Quint traces', () => {
 it('respects OS preferences, native dark pages, forced colors and revocation', () => {
 	for (const os of [false, true])
 		for (const dark of [false, true]) {
-			expect(shouldApply(true, 'system', os, dark, false)).toBe(os && !dark);
-			expect(shouldApply(true, 'on', os, dark, false)).toBe(!dark);
-			expect(shouldApply(true, 'force', os, dark, false)).toBe(true);
-			expect(shouldApply(false, 'force', os, dark, false)).toBe(false);
-			expect(shouldApply(true, 'force', os, dark, true)).toBe(false);
+			expect(shouldApply(activationPolicy(true, 'system', os, false), dark)).toBe(
+				os && !dark
+			);
+			expect(shouldApply(activationPolicy(true, 'on', os, false), dark)).toBe(!dark);
+			expect(shouldApply(activationPolicy(true, 'force', os, false), dark)).toBe(true);
+			expect(shouldApply(activationPolicy(false, 'force', os, false), dark)).toBe(false);
+			expect(shouldApply(activationPolicy(true, 'force', os, true), dark)).toBe(false);
 		}
 });
