@@ -192,18 +192,30 @@ export function compileRules(
 		(!palette || policy.corrections) &&
 		scope instanceof Document &&
 		getComputedStyle(scope.body).backgroundImage !== 'none';
+	// An opaque fallback on html prevents a repeating body texture from painting the canvas.
 	const root =
-		scope instanceof Document && !palette
+		scope instanceof Document && policy.selectors
 			? `:where(html){color-scheme:dark;${pageImage ? '' : `background-color:${rgb(canvas)};color:${ink(black)}`}}`
 			: '';
 	const css =
-		(palette?.css ?? root) +
+		root +
+		(palette?.css ?? '') +
 		parts
 			.map((part) => (typeof part === 'string' ? part : ink(part.color, part.role)))
 			.join('');
 	if (!properties) return { css };
 	return {
 		css: css + registrations(properties, ink(black)),
-		corrections: { properties, verify, backgrounds, inks, animated, accent, canvas, pageImage },
+		corrections: {
+			properties,
+			verify,
+			backgrounds,
+			inks,
+			animated,
+			accent,
+			canvas,
+			pageImage,
+			fixedPage: !policy.selectors,
+		},
 	};
 }

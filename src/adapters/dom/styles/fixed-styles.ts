@@ -32,7 +32,7 @@ export function fixedPalette(tuning: Tuning) {
 	const css = [
 		`${layout}{background-color:transparent!important;color:inherit!important}`,
 		'html{color-scheme:dark!important}',
-		pair('html,body', page),
+		pair('html,body', page, 'background-blend-mode:multiply!important'),
 		pair('main,table,[role=main],[role=table]', surface),
 		pair(
 			'article,[role=article],thead,th,[role=columnheader],[role=rowheader],pre,code,kbd,samp,blockquote',

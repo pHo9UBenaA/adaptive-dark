@@ -62,6 +62,12 @@ The public HTML/CSS survey attempted 25 pages. Two failed to load. Each configur
 
 Keep A as the low-work baseline, not a release recommendation. The larger startup difference came from enabling corrections, not choosing between B and C. The measurements do not establish a speed advantage for B over C. Reconsider retaining both after comparing which site-specific colors and controls remain usable in everyday use.
 
+## Page background images
+
+A applies `background-blend-mode: multiply` to `html` and `body` in its base sheet. The correction pass must not restore a transparent fill underneath those images. This avoids image analysis for page backgrounds but also darkens photos and flattens them to black on a black OLED canvas. Descendant images keep their existing safeguards.
+
+With corrections on, B and C omit the fallback fill on `html` when the body has a background image. Otherwise the opaque root prevents the body background from covering the canvas and disqualifies it from the [texture check](../../src/adapters/dom/pattern.ts). Only a verified light tile gets the multiply treatment. Neither strategy analyzes images with corrections off.
+
 ## Fixed role evaluation at b237e44
 
 Compared with e6ece02, the fixed stylesheet now recognizes explicit selection and other control states. A class change with no semantic state can still be invisible. The same HTML/CSS survey produced comparable samples on 22 of 25 pages. With corrections off, severe contrast losses fell from 99/577 to 57/578 initially readable samples; light backgrounds fell from 38/628 to 16/670. With corrections on, losses were 2/565 and 2/566 respectively. These are aggregate counts, not judgments about every element or the same text in every run.

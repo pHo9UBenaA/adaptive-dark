@@ -12,6 +12,7 @@ export function paintProperties(attribute: string) {
 }
 
 export type PaintContext = {
+	readonly fixedPage: boolean;
 	readonly properties: ReturnType<typeof paintProperties>;
 	readonly backgrounds: ReadonlySet<string>;
 	readonly inks: ReadonlySet<string>;

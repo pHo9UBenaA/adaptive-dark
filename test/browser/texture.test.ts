@@ -26,6 +26,80 @@ afterEach(() => {
 	document.documentElement.removeAttribute('style');
 });
 
+it.each([false, true])(
+	'blends fixed page images without analysis (corrections: %s)',
+	async (additionalCorrections) => {
+		const request = vi.fn(texture);
+		vi.stubGlobal('fetch', request);
+		const root = document.documentElement;
+		const style = document.createElement('style');
+		style.textContent = 'body{background-image:url(/paper.png);color:#494949}';
+		document.body.append(style);
+		try {
+			page.apply({ ...defaults, colorStrategy: 'fixed', additionalCorrections });
+			const body = getComputedStyle(document.body);
+			expect(blend()).toBe('multiply');
+			expect(body.backgroundColor).toBe('rgb(15, 15, 15)');
+			expect(body.color).toBe('rgb(232, 232, 232)');
+			root.style.background = 'url(/photo.jpg) center / cover no-repeat';
+			root.style.backgroundBlendMode = 'screen';
+			document.body.style.background = 'url(/new.png)';
+			await new Promise(requestAnimationFrame);
+			expect(getComputedStyle(root).backgroundBlendMode).toBe('multiply');
+			expect(getComputedStyle(root).backgroundColor).toBe('rgb(15, 15, 15)');
+			expect(body.backgroundColor).toBe('rgb(15, 15, 15)');
+			expect(body.backgroundImage).toContain('/new.png');
+			expect(request).not.toHaveBeenCalled();
+			page.restore();
+			expect(blend()).toBe('normal');
+			expect(getComputedStyle(root).backgroundBlendMode).toBe('screen');
+			expect(body.color).toBe('rgb(73, 73, 73)');
+		} finally {
+			style.remove();
+		}
+	}
+);
+
+it('keeps fixed image blending on the root without disabling protection inside the page', () => {
+	const root = document.documentElement;
+	const card = document.createElement('article');
+	root.style.backgroundImage = card.style.backgroundImage = 'url(/photo.jpg)';
+	document.body.append(card);
+	try {
+		page.apply({ ...defaults, colorStrategy: 'fixed', additionalCorrections: true });
+		expect(getComputedStyle(root).backgroundColor).toBe('rgb(15, 15, 15)');
+		expect(getComputedStyle(root).color).toBe('rgb(232, 232, 232)');
+		expect(getComputedStyle(card).backgroundBlendMode).toBe('normal');
+		expect(getComputedStyle(card).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+	} finally {
+		card.remove();
+	}
+});
+
+it('only blends verified palette textures with corrections enabled', async () => {
+	const request = vi.fn(texture);
+	vi.stubGlobal('fetch', request);
+	const style = document.createElement('style');
+	style.textContent = 'body{background-image:url(/paper.png);color:#494949}';
+	document.body.append(style);
+	const palette = { ...defaults, colorStrategy: 'palette' as const };
+	try {
+		page.apply({ ...palette, additionalCorrections: false });
+		expect(blend()).toBe('normal');
+		expect(request).not.toHaveBeenCalled();
+		page.apply({ ...palette, additionalCorrections: true });
+		await vi.waitFor(() => expect(blend()).toBe('multiply'));
+		expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(15, 15, 15)');
+		expect(getComputedStyle(document.documentElement).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+		document.body.style.background = 'url(/photo.jpg) center / cover no-repeat';
+		page.apply(palette);
+		expect(blend()).toBe('normal');
+		expect(request).toHaveBeenCalledOnce();
+	} finally {
+		style.remove();
+	}
+});
+
 it('only requests eligible same-origin page patterns and reuses decoded decisions', async () => {
 	const request = vi.fn(texture);
 	vi.stubGlobal('fetch', request);

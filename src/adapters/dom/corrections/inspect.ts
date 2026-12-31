@@ -58,6 +58,9 @@ export function createCorrections(
 	}
 
 	function exceptional(node: HTMLElement, style: CSSStyleDeclaration, inherited: Backdrop) {
+		// Fixed CSS already blends page images. Image protection would undo its opaque fill.
+		if (plan.fixedPage && (node === doc.body || node === doc.documentElement))
+			return release(node);
 		const mapped =
 			!node.style.backgroundColor &&
 			!node.style.background &&

@@ -12,8 +12,7 @@ export function sharedPalette(tuning: Tuning, standalone: boolean) {
 	}
 	const controls = 'button,input:not([type=image]),textarea,select,[role=button]';
 	const css =
-		`:where(html){color-scheme:dark}` +
-		pair('html,body', page) +
+		pair('body', page) +
 		pair(controls, control) +
 		`:where(${controls},hr){border-color:${rgb(border)}}` +
 		pair('dialog,[popover]', raised) +
