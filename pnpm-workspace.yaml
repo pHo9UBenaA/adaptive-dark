@@ -7,7 +7,7 @@ allowBuilds:
 blockExoticSubdeps: true
 
 catalog:
-  '@mizchi/mutator': 0.5.9
+  '@mizchi/mutator': 0.5.14
   '@playwright/test': 1.66.1
   '@vitest/coverage-v8': 5.1.2
   '@vitest/browser-playwright': 5.1.2
